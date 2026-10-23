@@ -13,29 +13,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: pip
-      - run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
-      - run: pip install -r requirements.txt
-      - run: |
-          python manage.py check
-          python manage.py makemigrations --check --dry-run
-          python manage.py test
+  ci:
+    uses: ./.github/workflows/ci.yml
 
   deploy:
-    needs: test
+    needs: ci
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write   # OIDC login to Azure, no stored credentials
     env:
       IMAGE: ${{ vars.ACR_NAME }}.azurecr.io/team:${{ github.sha }}
+      RG: ${{ vars.RESOURCE_GROUP }}
+      APP: ${{ vars.CONTAINER_APP }}
+      MIGRATE_JOB: ${{ vars.MIGRATE_JOB }}
     steps:
       - uses: actions/checkout@v4
       - uses: azure/login@v2
@@ -48,13 +39,27 @@ jobs:
           az acr login --name "${{ vars.ACR_NAME }}"
           docker build -t "$IMAGE" .
           docker push "$IMAGE"
+      - name: Migrate and reset DB grants (migration account)
+        run: |
+          az containerapp job update -g "$RG" -n "$MIGRATE_JOB" --image "$IMAGE" -o none
+          run=$(az containerapp job start -g "$RG" -n "$MIGRATE_JOB" --query name -o tsv)
+          echo "job execution: $run"
+          for i in $(seq 1 60); do
+            status=$(az containerapp job execution show -g "$RG" -n "$MIGRATE_JOB" --job-execution-name "$run" --query properties.status -o tsv)
+            echo "status: $status"
+            case "$status" in
+              Succeeded) exit 0 ;;
+              Failed|Stopped|Degraded) echo "migration failed, site not updated"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "migration timed out"; exit 1
       - name: Update Container App
         run: |
-          az containerapp update -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP }}" \
-            --image "$IMAGE" --set-env-vars "APP_VERSION=${GITHUB_SHA::7}" -o none
+          az containerapp update -g "$RG" -n "$APP" --image "$IMAGE" --set-env-vars "APP_VERSION=${GITHUB_SHA::7}" -o none
       - name: Smoke test
         run: |
-          host=$(az containerapp show -g "${{ vars.RESOURCE_GROUP }}" -n "${{ vars.CONTAINER_APP }}" --query properties.configuration.ingress.fqdn -o tsv)
+          host=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)
           for i in $(seq 1 20); do
             if curl -fsS "https://$host/healthz" | grep -q ok && curl -fsS "https://$host/" | grep -q "${GITHUB_SHA::7}"; then
               echo "Deployed ${GITHUB_SHA::7} to https://$host"; exit 0

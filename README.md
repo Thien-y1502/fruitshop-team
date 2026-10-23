@@ -5,6 +5,7 @@
 - **Yêu cầu cần đạt:** [docs/YEU_CAU.md](docs/YEU_CAU.md)
 - **Phân công 5 thành viên:** [docs/PHAN_CONG.md](docs/PHAN_CONG.md)
 - **Quy trình làm việc:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Hướng dẫn nền tảng (đọc trước khi code):** [docs/NEN_TANG.md](docs/NEN_TANG.md)
 - **Site staging (tự cập nhật khi merge vào `main`):** xem mục *Environments → staging* ở trang repo, hoặc tab Actions → lần chạy "Deploy to staging" gần nhất.
 
 ## Chạy trên máy
@@ -18,4 +19,5 @@ python -m venv .venv
 Trên Windows, nếu `pip install mysqlclient` lỗi, cài "Microsoft C++ Build Tools" hoặc tạm bỏ dòng `mysqlclient` khi chạy local (dev dùng SQLite).
 
 ## Hiện trạng
-Repo mới có **khung tối thiểu** (trang chủ, `/healthz`, pipeline CI/CD). Toàn bộ chức năng và biện pháp bảo mật là phần việc của nhóm theo bảng phân công.
+- **Xong (TV5 – nền tảng):** mã hóa cột, kết nối MySQL TLS có xác minh, tách tài khoản migrate/ứng dụng với quyền theo bảng, Dockerfile an toàn + khóa hash, CI có Semgrep/Bandit/pip-audit, deploy tự động có bước migrate riêng.
+- **Đang làm:** TV1–TV4 theo bảng phân công.

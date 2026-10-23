@@ -12,7 +12,7 @@ Mỗi người làm **trọn một vòng** cho phần của mình: code → test
 | TV2 | Quản trị, xác thực 2 bước, phân quyền | | `mfa/`, `config/admin_site.py`, `*/admin.py` | Mô hình mối đe dọa + ma trận phân quyền (QA-07), slide (DL-02) |
 | TV3 | Sản phẩm, giỏ hàng, đặt hàng, logic nghiệp vụ | | `catalog/models.py`, `cart/`, `orders/` | Script kiểm thử site thật DAST (QA-05) |
 | TV4 | Giao diện, XSS/CSRF, header, cấu hình máy chủ | | `templates/`, `static/`, `catalog/views.py`, `config/settings/`, `core/`, `scripts/` | Ghép và định dạng báo cáo Word (DL-01) |
-| TV5 | CSDL, mã hóa, triển khai, chuỗi cung ứng | | `deploy/`, `Dockerfile`, `requirements*`, `.github/workflows/`, lệnh quản trị CSDL | SAST/SCA trong CI (QA-03, QA-04), README + site (DL-03, DL-05) |
+| TV5 | CSDL, mã hóa, triển khai, chuỗi cung ứng – **nền tảng** | Bùi Phi Hùng (@Thien-y1502) | `dbsec/`, `config/settings/database.py`, `deploy/`, `Dockerfile`, `requirements*`, `.github/workflows/` | SAST/SCA trong CI (QA-03, QA-04), README + site (DL-03, DL-05) |
 
 ## 2. Ma trận yêu cầu → người phụ trách
 Mỗi mã có **đúng một** người chịu trách nhiệm (làm, test, minh chứng, viết báo cáo). Người khác có thể hỗ trợ.
@@ -99,7 +99,9 @@ Mỗi mã có **đúng một** người chịu trách nhiệm (làm, test, minh 
 
 **Sản phẩm chung:** **ghép báo cáo Word** DL-01 đúng định dạng, mục lục và danh mục hình/bảng tự động, thống nhất văn phong và đánh số hình/bảng.
 
-### TV5 – CSDL, mã hóa, triển khai, chuỗi cung ứng (`deploy/`, `Dockerfile`, `requirements*`, `.github/workflows/`, lệnh CSDL)
+### TV5 – CSDL, mã hóa, triển khai, chuỗi cung ứng (`dbsec/`, `config/settings/database.py`, `deploy/`, `Dockerfile`, `requirements*`, `.github/workflows/`)
+Phần nền tảng, làm trước để 4 người còn lại dựa vào: xem [NEN_TANG.md](NEN_TANG.md).
+
 **Code**
 1. Hàm mã hóa/giải mã cột bằng Fernet, giải mã lỗi thì báo lỗi rõ để nơi gọi từ chối an toàn (DR-10). **Làm tuần 1, TV2 cần.**
 2. Kết nối MySQL TLS `VERIFY_IDENTITY` trong settings production (DR-10, sửa cùng TV4).

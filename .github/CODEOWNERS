@@ -13,7 +13,9 @@
 # /config/settings/         @<github-tv4>
 # /core/                    @<github-tv4>
 # /scripts/                 @<github-tv4>
-# /deploy/                  @<github-tv5>
-# /Dockerfile               @<github-tv5>
-# /requirements*            @<github-tv5>
-# /.github/workflows/       @<github-tv5>
+/dbsec/                    @Thien-y1502
+/config/settings/database.py @Thien-y1502
+/deploy/                   @Thien-y1502
+/Dockerfile                @Thien-y1502
+/requirements*             @Thien-y1502
+/.github/workflows/        @Thien-y1502

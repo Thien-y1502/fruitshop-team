@@ -4,12 +4,14 @@ on:
   pull_request:
   push:
     branches-ignore: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   test:
+    name: Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,10 +21,28 @@ jobs:
           cache: pip
       - name: System packages for mysqlclient
         run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
-      - run: pip install -r requirements.txt
+      - run: pip install --require-hashes -r requirements.lock
       - name: Django checks
         run: |
           python manage.py check
           python manage.py makemigrations --check --dry-run
       - name: Tests
         run: python manage.py test
+      - name: Project static checks (TV4, runs once scripts/static_checks.py exists)
+        run: if [ -f scripts/static_checks.py ]; then python scripts/static_checks.py; else echo "not added yet"; fi
+
+  security:
+    name: Security scans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install bandit==1.9.4 pip-audit==2.10.1 semgrep==1.182.1
+      - name: Dependency vulnerabilities (pip-audit)
+        run: pip-audit -r requirements.lock --require-hashes --disable-pip
+      - name: Bandit (medium and high)
+        run: bandit -r . -x "./.venv,./staticfiles" --exclude "*/tests.py,*/tests_*.py" -ll
+      - name: Semgrep
+        run: semgrep scan --config p/django --config p/python --config p/secrets --error --metrics=off --quiet

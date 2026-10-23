@@ -1,7 +1,8 @@
-# Minimal production settings so the staging site runs. Hardening is part of the assignment (SR-17, DR-10).
+# Minimal production settings. TV4 hardens the web part (SR-15 → SR-18); database part lives in database.py (TV5).
 import os
 
 from .base import *  # noqa: F403
+from .database import field_encryption_key, mysql_from_env
 
 DEBUG = False
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
@@ -9,14 +10,5 @@ ALLOWED_HOSTS = os.environ["DJANGO_ALLOWED_HOSTS"].split(",")
 CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.mysql",
-        "NAME": os.environ["DB_NAME"],
-        "USER": os.environ["DB_USER"],
-        "PASSWORD": os.environ["DB_PASSWORD"],
-        "HOST": os.environ["DB_HOST"],
-        "PORT": "3306",
-        "OPTIONS": {"charset": "utf8mb4", "ssl_mode": "REQUIRED"},
-    }
-}
+DATABASES = {"default": mysql_from_env()}
+FIELD_ENCRYPTION_KEY = field_encryption_key()
