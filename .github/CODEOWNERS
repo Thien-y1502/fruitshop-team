@@ -1,0 +1,19 @@
+# Bỏ dấu # và thay <github-tvN> bằng tên GitHub của từng thành viên (xem docs/PHAN_CONG.md)
+# /accounts/                @<github-tv1>
+# /audit/                   @<github-tv1>
+# /mfa/                     @<github-tv2>
+# /config/admin_site.py     @<github-tv2>
+# /*/admin.py               @<github-tv2>
+# /catalog/models.py        @<github-tv3>
+# /cart/                    @<github-tv3>
+# /orders/                  @<github-tv3>
+# /templates/               @<github-tv4>
+# /static/                  @<github-tv4>
+# /catalog/views.py         @<github-tv4>
+# /config/settings/         @<github-tv4>
+# /core/                    @<github-tv4>
+# /scripts/                 @<github-tv4>
+# /deploy/                  @<github-tv5>
+# /Dockerfile               @<github-tv5>
+# /requirements*            @<github-tv5>
+# /.github/workflows/       @<github-tv5>
