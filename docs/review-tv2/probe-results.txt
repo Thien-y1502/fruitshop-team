@@ -1,0 +1,83 @@
+Exit code: 1
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Found 6 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: core, dbsec, messages, staticfiles
+  Apply all migrations: admin, auth, contenttypes, mfa, sessions
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying mfa.0001_initial... OK
+  Applying sessions.0001_initial...test_01_whitespace_must_not_bypass_account_lock (__main__.AuthenticationReviewProbes.test_01_whitespace_must_not_bypass_account_lock) ... ok
+test_02_default_logging_must_emit_security_event (__main__.AuthenticationReviewProbes.test_02_default_logging_must_emit_security_event) ... FAIL
+test_03_own_password_change_must_be_audited (__main__.AuthenticationReviewProbes.test_03_own_password_change_must_be_audited) ... FAIL
+test_04_password_change_must_reject_overlong_password (__main__.AuthenticationReviewProbes.test_04_password_change_must_reject_overlong_password) ... FAIL
+test_05_order_role_must_allow_reading_order_items (__main__.AuthenticationReviewProbes.test_05_order_role_must_allow_reading_order_items) ... FAIL
+test_06_production_must_refuse_short_secret (__main__.ProductionReviewProbes.test_06_production_must_refuse_short_secret) ... FAIL
+
+======================================================================
+FAIL: test_02_default_logging_must_emit_security_event (__main__.AuthenticationReviewProbes.test_02_default_logging_must_emit_security_event)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\fruitshop-team-main\fruitshop-team-main\docs\review-tv2\probe_checks.py", line 56, in test_02_default_logging_must_emit_security_event
+    self.assertIn("mfa_review_probe", output.getvalue(),
+AssertionError: 'mfa_review_probe' not found in '' : INFO security events are suppressed by the effective default logging level
+
+======================================================================
+FAIL: test_03_own_password_change_must_be_audited (__main__.AuthenticationReviewProbes.test_03_own_password_change_must_be_audited)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\fruitshop-team-main\fruitshop-team-main\docs\review-tv2\probe_checks.py", line 68, in test_03_own_password_change_must_be_audited
+    self.assertTrue(event.called, "The admin's own password change did not emit a TV2 audit event")
+AssertionError: False is not true : The admin's own password change did not emit a TV2 audit event
+
+======================================================================
+FAIL: test_04_password_change_must_reject_overlong_password (__main__.AuthenticationReviewProbes.test_04_password_change_must_reject_overlong_password)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\fruitshop-team-main\fruitshop-team-main\docs\review-tv2\probe_checks.py", line 75, in test_04_password_change_must_reject_overlong_password
+    self.assertEqual(response.status_code, 200,
+AssertionError: 302 != 200 : Admin accepted a 129-character password which the MFA login form rejects
+
+======================================================================
+FAIL: test_05_order_role_must_allow_reading_order_items (__main__.AuthenticationReviewProbes.test_05_order_role_must_allow_reading_order_items)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\fruitshop-team-main\fruitshop-team-main\docs\review-tv2\probe_checks.py", line 89, in test_05_order_role_must_allow_reading_order_items
+    self.assertTrue(inline.has_view_or_change_permission(request),
+AssertionError: False is not true : The orders role lacks orders.view_orderitem, so Django hides the read-only inline
+
+======================================================================
+FAIL: test_06_production_must_refuse_short_secret (__main__.ProductionReviewProbes.test_06_production_must_refuse_short_secret)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\fruitshop-team-main\fruitshop-team-main\docs\review-tv2\probe_checks.py", line 103, in test_06_production_must_refuse_short_secret
+    with mock.patch.dict(os.environ, env), self.assertRaises(ImproperlyConfigured,
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ImproperlyConfigured not raised : Production accepts a SECRET_KEY shorter than the required 50 characters
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.108s
+
+FAILED (failures=5)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+ OK
+System check identified no issues (0 silenced).

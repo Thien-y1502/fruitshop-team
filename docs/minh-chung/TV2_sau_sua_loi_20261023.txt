@@ -1,0 +1,165 @@
+TV2 verification after review fixes - 2026-10-23 Asia/Saigon
+SQLite isolated test databases; no Azure credentials used.
+
+Django tests
+$ D:\fruitshop-team-main\fruitshop-team-main\.venv\Scripts\python.exe manage.py test --settings=config.settings.dev -v 1
+Creating test database for alias 'default'...
+
+....INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1
+....INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1
+INFO security.mfa event=mfa_logout actor_id=1 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1
+.INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1
+.INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1
+........INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_failed actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_failed actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_failed actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_failed actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_failed actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_blocked actor_id=2 object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_success actor_id=2 object_type=TOTPDevice object_id=2
+..INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+..INFO security.mfa event=mfa_enrollment_failed actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_failed actor_id=None object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+..INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_enrollment_started actor_id=2 object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_enrollment_failed actor_id=2 object_type=TOTPDevice object_id=None
+.INFO security.mfa event=mfa_test actor_id=1 object_type=TOTPDevice object_id=1
+........INFO security.mfa event=mfa_device_revoked actor_id=1 object_type=TOTPDevice object_id=1
+.INFO security.mfa event=admin_role_assigned actor_id=None object_type=User object_id=3
+.........INFO security.mfa event=mfa_logout actor_id=1 object_type=TOTPDevice object_id=None
+........INFO security.mfa event=admin_user_changed actor_id=1 object_type=User object_id=3
+.....INFO security.mfa event=admin_user_changed actor_id=1 object_type=User object_id=3
+.....INFO security.mfa event=admin_user_changed actor_id=1 object_type=User object_id=3
+.....INFO security.mfa event=admin_password_changed actor_id=1 object_type=User object_id=1
+INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1
+....................................INFO security.mfa event=mfa_logging_regression actor_id=None object_type=TOTPDevice object_id=None
+.....
+----------------------------------------------------------------------
+Ran 120 tests in 1.120s
+
+OK
+Destroying test database for alias 'default'...
+
+Found 120 test(s).
+System check identified no issues (0 silenced).
+
+exit_code=0
+
+Django check
+$ D:\fruitshop-team-main\fruitshop-team-main\.venv\Scripts\python.exe manage.py check --settings=config.settings.dev
+System check identified no issues (0 silenced).
+
+exit_code=0
+
+Migration consistency
+$ D:\fruitshop-team-main\fruitshop-team-main\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run --settings=config.settings.dev
+No changes detected
+
+exit_code=0
+
+Independent review probes
+$ D:\fruitshop-team-main\fruitshop-team-main\.venv\Scripts\python.exe docs/review-tv2/probe_checks.py
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+
+Found 6 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: core, dbsec, messages, staticfiles
+  Apply all migrations: admin, auth, contenttypes, mfa, sessions
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying mfa.0001_initial... OK
+  Applying sessions.0001_initial...test_01_whitespace_must_not_bypass_account_lock (__main__.AuthenticationReviewProbes.test_01_whitespace_must_not_bypass_account_lock) ... INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None
+ok
+test_02_default_logging_must_emit_security_event (__main__.AuthenticationReviewProbes.test_02_default_logging_must_emit_security_event) ... INFO security.mfa event=mfa_review_probe actor_id=None object_type=TOTPDevice object_id=None
+ok
+test_03_own_password_change_must_be_audited (__main__.AuthenticationReviewProbes.test_03_own_password_change_must_be_audited) ... ok
+test_04_password_change_must_reject_overlong_password (__main__.AuthenticationReviewProbes.test_04_password_change_must_reject_overlong_password) ... ok
+test_05_order_role_must_allow_reading_order_items (__main__.AuthenticationReviewProbes.test_05_order_role_must_allow_reading_order_items) ... ok
+test_06_production_must_refuse_short_secret (__main__.ProductionReviewProbes.test_06_production_must_refuse_short_secret) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.116s
+
+OK
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+
+ OK
+System check identified no issues (0 silenced).
+
+exit_code=0
+
+Integration report (pending apps expected)
+$ D:\fruitshop-team-main\fruitshop-team-main\.venv\Scripts\python.exe manage.py tv2_integration_report --strict --settings=config.settings.dev
+CommandError: TV1/TV3 integration is incomplete; see docs/TV2_KIEM_TRA.md
+PENDING accounts: app not installed
+PENDING audit: app not installed
+PENDING catalog: app not installed
+PENDING orders: app not installed
+
+exit_code=1

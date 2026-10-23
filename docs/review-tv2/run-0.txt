@@ -1,0 +1,143 @@
+Exit code: 0
+Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+Found 107 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: core, dbsec, messages, staticfiles
+  Apply all migrations: admin, auth, contenttypes, mfa, sessions
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying auth.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying mfa.0001_initial... OK
+  Applying sessions.0001_initial...test_health (core.tests.SmokeTests.test_health) ... ok
+test_home_page (core.tests.SmokeTests.test_home_page) ... ok
+test_dry_run_covers_every_table_without_ddl (dbsec.tests.GrantCommandTests.test_dry_run_covers_every_table_without_ddl) ... ok
+test_rejects_unsafe_account_names (dbsec.tests.GrantCommandTests.test_rejects_unsafe_account_names) ... ok
+test_account_limit_applies_across_source_ips (mfa.tests.AdminLoginTests.test_account_limit_applies_across_source_ips) ... ok
+test_bad_code_does_not_authenticate (mfa.tests.AdminLoginTests.test_bad_code_does_not_authenticate) ... ok
+test_customer_cannot_use_admin_login (mfa.tests.AdminLoginTests.test_customer_cannot_use_admin_login) ... ok
+test_five_failures_block_correct_code (mfa.tests.AdminLoginTests.test_five_failures_block_correct_code) ... ok
+test_forwarded_ip_changes_do_not_bypass_limit (mfa.tests.AdminLoginTests.test_forwarded_ip_changes_do_not_bypass_limit) ... ok
+test_inactive_staff_rejected (mfa.tests.AdminLoginTests.test_inactive_staff_rejected) ... ok
+test_lock_expires_after_fifteen_minutes (mfa.tests.AdminLoginTests.test_lock_expires_after_fifteen_minutes) ... ok
+test_login_page_is_never_cached (mfa.tests.AdminLoginTests.test_login_page_is_never_cached) ... ok
+test_login_rejects_put (mfa.tests.AdminLoginTests.test_login_rejects_put) ... ok
+test_post_without_csrf_rejected (mfa.tests.AdminLoginTests.test_post_without_csrf_rejected) ... ok
+test_replay_after_logout_rejected (mfa.tests.AdminLoginTests.test_replay_after_logout_rejected) ... ok
+test_unknown_account_wrong_password_and_locked_response_match (mfa.tests.AdminLoginTests.test_unknown_account_wrong_password_and_locked_response_match) ... ok
+test_unsafe_next_url_is_ignored (mfa.tests.AdminLoginTests.test_unsafe_next_url_is_ignored) ... ok
+test_valid_csrf_login_works (mfa.tests.AdminLoginTests.test_valid_csrf_login_works) ... ok
+test_valid_login_goes_directly_to_admin_and_rotates_session (mfa.tests.AdminLoginTests.test_valid_login_goes_directly_to_admin_and_rotates_session) ... ok
+test_correct_code_consumed_once (mfa.tests.DeviceTests.test_correct_code_consumed_once) ... ok
+test_corrupted_secret_fails_closed (mfa.tests.DeviceTests.test_corrupted_secret_fails_closed) ... ok
+test_device_secret_is_encrypted (mfa.tests.DeviceTests.test_device_secret_is_encrypted) ... ok
+test_disabled_device_rejected (mfa.tests.DeviceTests.test_disabled_device_rejected) ... ok
+test_later_code_is_accepted (mfa.tests.DeviceTests.test_later_code_is_accepted) ... ok
+test_stale_device_cannot_replay (mfa.tests.DeviceTests.test_stale_device_cannot_replay) ... ok
+test_stale_device_cannot_use_replaced_secret (mfa.tests.DeviceTests.test_stale_device_cannot_use_replaced_secret) ... ok
+test_enrollment_attempts_share_login_limit (mfa.tests.EnrollmentTests.test_enrollment_attempts_share_login_limit) ... ok
+test_enrollment_confirms_and_consumes_code (mfa.tests.EnrollmentTests.test_enrollment_confirms_and_consumes_code) ... ok
+test_enrollment_disabled_by_flag (mfa.tests.EnrollmentTests.test_enrollment_disabled_by_flag) ... ok
+test_enrollment_no_store (mfa.tests.EnrollmentTests.test_enrollment_no_store) ... ok
+test_enrollment_requires_csrf (mfa.tests.EnrollmentTests.test_enrollment_requires_csrf) ... ok
+test_existing_device_cannot_be_replaced_on_web (mfa.tests.EnrollmentTests.test_existing_device_cannot_be_replaced_on_web) ... ok
+test_expires_after_ten_minutes (mfa.tests.EnrollmentTests.test_expires_after_ten_minutes) ... ok
+test_flag_disabled_mid_enrollment_removes_secret (mfa.tests.EnrollmentTests.test_flag_disabled_mid_enrollment_removes_secret) ... ok
+test_password_change_invalidates_pending_enrollment (mfa.tests.EnrollmentTests.test_password_change_invalidates_pending_enrollment) ... ok
+test_password_required_before_secret_is_shown (mfa.tests.EnrollmentTests.test_password_required_before_secret_is_shown) ... ok
+test_pending_secret_is_encrypted_and_not_a_login (mfa.tests.EnrollmentTests.test_pending_secret_is_encrypted_and_not_a_login) ... ok
+test_wrong_code_does_not_create_device (mfa.tests.EnrollmentTests.test_wrong_code_does_not_create_device) ... ok
+test_audit_adapter_calls_tv1_contract (mfa.tests.OperationalTests.test_audit_adapter_calls_tv1_contract) ... ok
+test_audit_logs_do_not_contain_credentials (mfa.tests.OperationalTests.test_audit_logs_do_not_contain_credentials) ... ok
+test_cleanup_retains_live_counters (mfa.tests.OperationalTests.test_cleanup_retains_live_counters) ... ok
+test_counter_keys_hide_usernames_and_ips (mfa.tests.OperationalTests.test_counter_keys_hide_usernames_and_ips) ... ok
+test_integration_report_does_not_claim_absent_apps_are_ready (mfa.tests.OperationalTests.test_integration_report_does_not_claim_absent_apps_are_ready) ... ok
+test_ip_limit_also_catches_username_rotation (mfa.tests.OperationalTests.test_ip_limit_also_catches_username_rotation) ... ok
+test_mfa_runtime_tables_have_no_ddl_or_grant_option (mfa.tests.OperationalTests.test_mfa_runtime_tables_have_no_ddl_or_grant_option) ... ok
+test_missing_tv3_permissions_prevent_role_assignment (mfa.tests.OperationalTests.test_missing_tv3_permissions_prevent_role_assignment) ... ok
+test_revocation_command_revokes_existing_session (mfa.tests.OperationalTests.test_revocation_command_revokes_existing_session) ... ok
+test_support_role_provisions_least_privilege (mfa.tests.OperationalTests.test_support_role_provisions_least_privilege) ... ok
+test_admin_password_change_url_requires_mfa (mfa.tests.SessionGateTests.test_admin_password_change_url_requires_mfa) ... ok
+test_anonymous_admin_redirects_to_mfa_login (mfa.tests.SessionGateTests.test_anonymous_admin_redirects_to_mfa_login) ... ok
+test_changed_password_invalidates_existing_session (mfa.tests.SessionGateTests.test_changed_password_invalidates_existing_session) ... ok
+test_customer_form_allows_customer (mfa.tests.SessionGateTests.test_customer_form_allows_customer) ... ok
+test_customer_form_rejects_staff (mfa.tests.SessionGateTests.test_customer_form_rejects_staff) ... ok
+test_disabled_device_revokes_existing_session (mfa.tests.SessionGateTests.test_disabled_device_revokes_existing_session) ... ok
+test_expired_proof_rejected (mfa.tests.SessionGateTests.test_expired_proof_rejected) ... ok
+test_forged_session_proof_rejected (mfa.tests.SessionGateTests.test_forged_session_proof_rejected) ... ok
+test_logout_requires_post_and_clears_proof (mfa.tests.SessionGateTests.test_logout_requires_post_and_clears_proof) ... ok
+test_old_admin_url_returns_404 (mfa.tests.SessionGateTests.test_old_admin_url_returns_404) ... ok
+test_password_only_staff_session_cannot_open_admin (mfa.tests.SessionGateTests.test_password_only_staff_session_cannot_open_admin) ... ok
+test_proof_bound_to_user (mfa.tests.SessionGateTests.test_proof_bound_to_user) ... ok
+test_proof_cannot_be_copied_to_another_session_of_same_user (mfa.tests.SessionGateTests.test_proof_cannot_be_copied_to_another_session_of_same_user) ... ok
+test_replaced_device_revokes_existing_session (mfa.tests.SessionGateTests.test_replaced_device_revokes_existing_session) ... ok
+test_staff_authentication_without_request_denied (mfa.tests.SessionGateTests.test_staff_authentication_without_request_denied) ... ok
+test_superuser_cannot_skip_mfa (mfa.tests.SessionGateTests.test_superuser_cannot_skip_mfa) ... ok
+test_forged_privilege_fields_are_ignored (mfa.tests.UserPermissionsTests.test_forged_privilege_fields_are_ignored) ... ok
+test_group_and_device_secrets_are_not_registered (mfa.tests.UserPermissionsTests.test_group_and_device_secrets_are_not_registered) ... ok
+test_no_bulk_delete_action (mfa.tests.UserPermissionsTests.test_no_bulk_delete_action) ... ok
+test_no_user_can_be_deleted_even_by_superuser (mfa.tests.UserPermissionsTests.test_no_user_can_be_deleted_even_by_superuser) ... ok
+test_save_model_also_blocks_direct_escalation (mfa.tests.UserPermissionsTests.test_save_model_also_blocks_direct_escalation) ... ok
+test_staff_can_deactivate_customer (mfa.tests.UserPermissionsTests.test_staff_can_deactivate_customer) ... ok
+test_staff_cannot_add_users_even_with_add_permission (mfa.tests.UserPermissionsTests.test_staff_cannot_add_users_even_with_add_permission) ... ok
+test_staff_cannot_edit_own_privileges (mfa.tests.UserPermissionsTests.test_staff_cannot_edit_own_privileges) ... ok
+test_staff_cannot_reset_customer_password (mfa.tests.UserPermissionsTests.test_staff_cannot_reset_customer_password) ... ok
+test_staff_cannot_view_or_edit_other_staff (mfa.tests.UserPermissionsTests.test_staff_cannot_view_or_edit_other_staff) ... ok
+test_user_admin_log_hides_username (mfa.tests.UserPermissionsTests.test_user_admin_log_hides_username) ... ok
+test_modified_ciphertext_is_rejected (dbsec.tests.CryptoTests.test_modified_ciphertext_is_rejected) ... ok
+test_round_trip_and_ciphertext_hides_value (dbsec.tests.CryptoTests.test_round_trip_and_ciphertext_hides_value) ... ok
+test_same_value_encrypts_differently (dbsec.tests.CryptoTests.test_same_value_encrypts_differently) ... ok
+test_wrong_key_is_rejected (dbsec.tests.CryptoTests.test_wrong_key_is_rejected) ... ok
+test_encryption_key_must_be_a_fernet_key (dbsec.tests.DatabaseSettingsTests.test_encryption_key_must_be_a_fernet_key) ... ok
+test_refuses_admin_accounts (dbsec.tests.DatabaseSettingsTests.test_refuses_admin_accounts) ... ok
+test_refuses_short_password_and_missing_values (dbsec.tests.DatabaseSettingsTests.test_refuses_short_password_and_missing_values) ... ok
+test_safe_configuration_uses_verified_tls (dbsec.tests.DatabaseSettingsTests.test_safe_configuration_uses_verified_tls) ... ok
+test_history_tables_are_append_only (dbsec.tests.PrivilegePolicyTests.test_history_tables_are_append_only) ... ok
+test_migration_tables_are_read_only (dbsec.tests.PrivilegePolicyTests.test_migration_tables_are_read_only) ... ok
+test_new_tables_get_dml_only (dbsec.tests.PrivilegePolicyTests.test_new_tables_get_dml_only) ... ok
+test_policy_never_contains_ddl_or_admin_privileges (dbsec.tests.PrivilegePolicyTests.test_policy_never_contains_ddl_or_admin_privileges) ... ok
+test_users_and_orders_cannot_be_deleted (dbsec.tests.PrivilegePolicyTests.test_users_and_orders_cannot_be_deleted) ... ok
+test_accepts_private_path_from_environment (mfa.tests.AdminSettingsTests.test_accepts_private_path_from_environment) ... ok
+test_missing_tv3_apps_does_not_register_fake_models (mfa.tests.AdminSettingsTests.test_missing_tv3_apps_does_not_register_fake_models) ... ok
+test_production_requires_admin_path (mfa.tests.AdminSettingsTests.test_production_requires_admin_path) ... ok
+test_rejects_public_or_malformed_admin_paths (mfa.tests.AdminSettingsTests.test_rejects_public_or_malformed_admin_paths) ... ok
+test_action_checks_change_permission (mfa.tests.OrderAdminContractTests.test_action_checks_change_permission) ... ok
+test_invalid_transition_reported_without_direct_update (mfa.tests.OrderAdminContractTests.test_invalid_transition_reported_without_direct_update) ... ok
+test_manual_order_save_and_delete_rejected (mfa.tests.OrderAdminContractTests.test_manual_order_save_and_delete_rejected) ... ok
+test_status_actions_call_tv3_service_with_actor (mfa.tests.OrderAdminContractTests.test_status_actions_call_tv3_service_with_actor) ... ok
+test_accepts_current_step (mfa.tests.TOTPAlgorithmTests.test_accepts_current_step) ... ok
+test_accepts_next_step (mfa.tests.TOTPAlgorithmTests.test_accepts_next_step) ... ok
+test_accepts_previous_step (mfa.tests.TOTPAlgorithmTests.test_accepts_previous_step) ... ok
+test_compares_all_three_steps (mfa.tests.TOTPAlgorithmTests.test_compares_all_three_steps) ... ok
+test_rejects_malformed_or_unicode_codes (mfa.tests.TOTPAlgorithmTests.test_rejects_malformed_or_unicode_codes) ... ok
+test_rejects_outside_window (mfa.tests.TOTPAlgorithmTests.test_rejects_outside_window) ... ok
+test_rejects_used_step (mfa.tests.TOTPAlgorithmTests.test_rejects_used_step) ... ok
+test_rfc4226_hotp_vectors (mfa.tests.TOTPAlgorithmTests.test_rfc4226_hotp_vectors) ... ok
+test_rfc6238_appendix_b_all_vectors_and_algorithms (mfa.tests.TOTPAlgorithmTests.test_rfc6238_appendix_b_all_vectors_and_algorithms) ... ok
+test_secret_is_random_160_bit_base32 (mfa.tests.TOTPAlgorithmTests.test_secret_is_random_160_bit_base32) ... ok
+test_uri_escapes_label_and_has_authenticator_parameters (mfa.tests.TOTPAlgorithmTests.test_uri_escapes_label_and_has_authenticator_parameters) ... ok
+
+----------------------------------------------------------------------
+Ran 107 tests in 1.051s
+
+OK
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+ OK
+System check identified no issues (0 silenced).

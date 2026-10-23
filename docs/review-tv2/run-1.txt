@@ -1,0 +1,8 @@
+Exit code: 1
+System check identified no issues (0 silenced).
+No changes detected
+CommandError: TV1/TV3 integration is incomplete; see docs/TV2_KIEM_TRA.md
+PENDING accounts: app not installed
+PENDING audit: app not installed
+PENDING catalog: app not installed
+PENDING orders: app not installed

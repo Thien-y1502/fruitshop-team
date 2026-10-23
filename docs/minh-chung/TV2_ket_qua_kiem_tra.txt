@@ -1,0 +1,77 @@
+TV2 - KET QUA KIEM TRA LOCAL
+Ngay: 23/10/2026 (Asia/Saigon)
+Workspace: D:\fruitshop-team-main\fruitshop-team-main
+Python: 3.12.9 (may hien tai chua co Python 3.13 theo de bai)
+Django: 5.2.18
+cryptography: 50.0.2
+whitenoise: 6.12.0
+Database: SQLite
+
+1. .venv/Scripts/python.exe manage.py check
+Exit code: 0
+System check identified no issues (0 silenced).
+
+2. .venv/Scripts/python.exe manage.py makemigrations --check --dry-run
+Exit code: 0
+No changes detected
+
+3. .venv/Scripts/python.exe manage.py test
+Exit code: 0
+Creating test database for alias 'default'...
+Ran 107 tests in 0.998s
+OK
+Destroying test database for alias 'default'...
+Found 107 test(s).
+System check identified no issues (0 silenced).
+
+Trong do: 90 test TV2 trong mfa/tests.py, 17 test nen tang core/dbsec.
+Vector RFC 6238: 18 truong hop qua subTest, khong dem thanh 18 test methods.
+Test TV2 bao gom RFC/HOTP, ma dung/sai/phat lai, stale device, khoa hong,
+gioi han tai khoan/IP/header gia, session khong MFA/gia/het han/sao chep,
+CSRF, thiet lap het han/bi tat, POST nang quyen, cam xoa va doi mat khau khach,
+thu hoi thiet bi, role support, cleanup va hop dong audit/service don.
+MD5 chi bat trong test fixture de chay nhanh, khong bat trong settings ung dung.
+
+4. .venv/Scripts/python.exe -m bandit -r mfa config -x mfa/tests.py -ll
+Bandit: 1.9.4
+Exit code: 0
+No issues identified.
+Code scanned: 763 lines
+Severity totals: Low 1, Medium 0, High 0.
+Low co san: SECRET_KEY dev-only-not-secret trong config/settings/dev.py.
+Khong ket luan Semgrep/pip-audit/CI toan nhom tu ket qua quet nay.
+
+5. .venv/Scripts/python.exe manage.py migrate --noinput
+Exit code: 0
+Da ap dung cac migration admin/auth/contenttypes/mfa/sessions tren SQLite local.
+Migration TV2: mfa/migrations/0001_initial.py.
+Khong tao san tai khoan hay mat khau dang nhap mac dinh.
+
+6. .venv/Scripts/python.exe manage.py tv2_integration_report
+Exit code: 0 (bao cao, khong phai che do --strict)
+PENDING accounts: app not installed
+PENDING audit: app not installed
+PENDING catalog: app not installed
+PENDING orders: app not installed
+--strict se tra ma loi neu cac phu thuoc nay chua du.
+
+7. .venv/Scripts/python.exe docs/tools/capture_tv2_evidence.py
+Playwright: 1.58.0; Microsoft Edge headless tren Windows.
+Exit code: 0
+Saved four browser screenshots in docs/minh-chung/tv2. No enrollment secret captured.
+CSDL va tai khoan minh chung rieng, khong dung db.sqlite3 cua nguoi dung.
+Anh: 01_dang_nhap_quan_tri.png, 02_sai_totp.png, 03_trang_quan_tri.png,
+04_dang_nhap_390px.png. Viewport: 1365x900 va 390x844.
+
+8. .venv/Scripts/python.exe docs/tools/build_tv2_slides.py
+python-pptx: 1.0.2
+Exit code: 0
+Created docs/slides/TV2_bao_mat_quan_tri.pptx (18 slides).
+
+CHUA KIEM CHUNG TREN MOI TRUONG THAT:
+- Python 3.13/CI.
+- Form khach va audit CSDL TV1 (app chua co).
+- Admin san pham/don voi model va service TV3 (app chua co).
+- MySQL/Azure SHOW GRANTS, TLS/cookie/header staging.
+- Semgrep va pip-audit toan du an.
+Test adapter khong thay the kiem thu tich hop cac thanh phan con thieu.

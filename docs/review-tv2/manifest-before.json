@@ -1,0 +1,212 @@
+[
+  {
+    "file": "config/admin_site.py",
+    "bytes": 1329,
+    "sha256": "38ff3d996ddf669d9cb989d01707001d8f0c1722f55fc06461ed021955eeeb90"
+  },
+  {
+    "file": "config/settings/admin_security.py",
+    "bytes": 494,
+    "sha256": "4d3ab1a9c50271a1d76e5482905ef3042b9fea49d010bdf82a2b475e678515d0"
+  },
+  {
+    "file": "config/settings/base.py",
+    "bytes": 1910,
+    "sha256": "9db9589b2a8a8246d3838d43b62d624da4575750f71a22526eeb29ea96ccc0ea"
+  },
+  {
+    "file": "config/settings/production.py",
+    "bytes": 754,
+    "sha256": "4b8e4278f0436e0df7841de19f369359a9b8166b0e3ff4f9889c19159132acb2"
+  },
+  {
+    "file": "config/urls.py",
+    "bytes": 275,
+    "sha256": "172e2277b557087955357de8145cd459972992cf198ac071addaef410c556875"
+  },
+  {
+    "file": "docs/bao-cao/TV2_quan_tri_mfa_phan_quyen.md",
+    "bytes": 9431,
+    "sha256": "1023661b720c4be0c40c5079bfc64c642eeb313c0128d601cb466cb6cef89fdb"
+  },
+  {
+    "file": "docs/minh-chung/TV2_ket_qua_kiem_tra.txt",
+    "bytes": 3019,
+    "sha256": "401d818c62887925b736d7ce91a35266dddc59666b661865cd3c4a4028115b49"
+  },
+  {
+    "file": "docs/tools/build_tv2_slides.py",
+    "bytes": 10008,
+    "sha256": "14e082355086ee9143bfb6b197dccb6b3de0d7146a7bbcab44d9e9b3466d5c91"
+  },
+  {
+    "file": "docs/tools/capture_tv2_evidence.py",
+    "bytes": 4784,
+    "sha256": "92ab9596d2d77ad11a10ba0fd99796436a72f21fa5c3eec96c1d8c742ba3ffb2"
+  },
+  {
+    "file": "docs/TV2_KIEM_TRA.md",
+    "bytes": 15059,
+    "sha256": "02bfc7b17ff53f8ac06cd03b58e8e60753d6809a79f9cd4fc3ed1862bb8185b9"
+  },
+  {
+    "file": "docs/TV2_MO_HINH_MOI_DE_DOA.md",
+    "bytes": 8504,
+    "sha256": "f788b00061ce8406494d36b71cdbce42c300dadef09a6de0aed9d1a74febd2db"
+  },
+  {
+    "file": "mfa/__init__.py",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "file": "mfa/admin.py",
+    "bytes": 3658,
+    "sha256": "fe1d89fa7503eeaaf40898fd8d80a215dfa9ca9d4f3a29edf88ed97cfe4b9190"
+  },
+  {
+    "file": "mfa/apps.py",
+    "bytes": 183,
+    "sha256": "10e8330534fee8e3f14f2d85a17b57452cad2b9303c723b11e465312641b3a5b"
+  },
+  {
+    "file": "mfa/backends.py",
+    "bytes": 558,
+    "sha256": "cd245305b03678fb4f8258fc895395399ccc3fd70d2e5d26fd268ec7852bf8f2"
+  },
+  {
+    "file": "mfa/events.py",
+    "bytes": 571,
+    "sha256": "294c5dbff4528c91190935c380673c864ee9ee088ab85aeb009c011e93ad22a7"
+  },
+  {
+    "file": "mfa/forms.py",
+    "bytes": 1471,
+    "sha256": "134ae1c862b55fd3bcf3afb76f654a7ccfd219047dba8753d37060dd84a819f3"
+  },
+  {
+    "file": "mfa/management/__init__.py",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "file": "mfa/management/commands/__init__.py",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "file": "mfa/management/commands/cleanup_mfa_attempts.py",
+    "bytes": 523,
+    "sha256": "c42ef70e1e7e27efbcd47cd7a63732bdf17838854c7375d75d829aa509a5c688"
+  },
+  {
+    "file": "mfa/management/commands/revoke_admin_mfa.py",
+    "bytes": 1134,
+    "sha256": "a74ea71652d45db5113607eaaf1cda1517a2365a5c0bd6c93507a73a4c536c6f"
+  },
+  {
+    "file": "mfa/management/commands/set_staff_role.py",
+    "bytes": 2126,
+    "sha256": "71b713283685362b9968a60c9d4cc81a5386677004a5920fc3595f2824b46e1c"
+  },
+  {
+    "file": "mfa/management/commands/tv2_integration_report.py",
+    "bytes": 1488,
+    "sha256": "f6e07d8e9ba2e94ba3a04f6c9afe7f99eef4b60a729f7d1dc81b719c0b96a45c"
+  },
+  {
+    "file": "mfa/migrations/0001_initial.py",
+    "bytes": 2064,
+    "sha256": "56513f7263f0b62a60a7bbc2136706453e6d8c92871d1d2f45eb4ffef7097766"
+  },
+  {
+    "file": "mfa/migrations/__init__.py",
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "file": "mfa/models.py",
+    "bytes": 1122,
+    "sha256": "2c8cd4a13355c73296ef3b82ed3b94d8e440921449c244126e3861cb0014678f"
+  },
+  {
+    "file": "mfa/services.py",
+    "bytes": 3274,
+    "sha256": "d2ca8d485dc074b777bba14b48d915c8ecdbcf2671ca37de84901cb8f8e85347"
+  },
+  {
+    "file": "mfa/shop_admin.py",
+    "bytes": 4389,
+    "sha256": "c2064cd14eb7297676b98bdff9c0a3333f6144ebc099268ca57a52d2986e2634"
+  },
+  {
+    "file": "mfa/tests.py",
+    "bytes": 29798,
+    "sha256": "8c719ae4f339a35d5f5cfbfc1b22fd18e4bba0bcbc61ce7a311a25f79a7baf56"
+  },
+  {
+    "file": "mfa/totp.py",
+    "bytes": 1866,
+    "sha256": "d5de073b35b144822e7ab7d1f9764f8ae765b55ec07c5a8db8b53ad33643fb35"
+  },
+  {
+    "file": "mfa/views.py",
+    "bytes": 7896,
+    "sha256": "dccddc492d635abc387982d5cfad1551bce4f2f5ab4c1f17266efd283be8399b"
+  },
+  {
+    "file": "README.md",
+    "bytes": 1915,
+    "sha256": "0e547d1d468a0910447256805041644c1418286cddced8704bb9a0d93e64948c"
+  },
+  {
+    "file": "static/mfa/auth.css",
+    "bytes": 1004,
+    "sha256": "8d7eaad0c4a3cff3c6ec853195f3b03b4b9b60f4644f64c08613699dcf3cd2fa"
+  },
+  {
+    "file": "templates/mfa/base.html",
+    "bytes": 420,
+    "sha256": "a56bd4917b0aed5b630471f0836d39a57fd95874dcb19198e4260cc12c879245"
+  },
+  {
+    "file": "templates/mfa/enroll.html",
+    "bytes": 1427,
+    "sha256": "e36d1df6b6a9b199f418a6ec6969e4e58c21b16c47e886cb8252354bf9e4e270"
+  },
+  {
+    "file": "templates/mfa/login.html",
+    "bytes": 557,
+    "sha256": "d48d2eced3d09adeec01ec0de369e8a63ac666c50e3a8d56388b097669d2e7d3"
+  },
+  {
+    "file": "docs/minh-chung/tv2/01_dang_nhap_quan_tri.png",
+    "bytes": 22357,
+    "sha256": "fc6555757e4f7c24f5d105aee1cb4041f013f61686562a2ab6f1570e7bd384c8"
+  },
+  {
+    "file": "docs/minh-chung/tv2/02_sai_totp.png",
+    "bytes": 25070,
+    "sha256": "0e293c76b6a6ef5c87f7d29ad0128984b3c28343015d0271b84da2dc867749e9"
+  },
+  {
+    "file": "docs/minh-chung/tv2/03_trang_quan_tri.png",
+    "bytes": 25471,
+    "sha256": "70bd865aaf23b46fb85c5f2fc141378f496bd4126db3f377c1a593409818111b"
+  },
+  {
+    "file": "docs/minh-chung/tv2/04_dang_nhap_390px.png",
+    "bytes": 19257,
+    "sha256": "47699f81dff3e779d309201766ae15ffd6f512f92d33a2fc0fc9007a962eb1c3"
+  },
+  {
+    "file": "docs/slides/TV2_bao_mat_quan_tri.pptx",
+    "bytes": 141442,
+    "sha256": "ba816c1dc7beb6ff50ca713c91544ded631a467d55411833ae367c6a305a9de9"
+  },
+  {
+    "file": "db.sqlite3",
+    "bytes": 151552,
+    "sha256": "290565f07257b2771c434da774a0d6dba2492095813df7c9a254f5ada1e2de60"
+  }
+]
