@@ -1,0 +1,30 @@
+{% extends "mfa/base.html" %}
+{% block content %}
+{% if secret %}
+<p>Trong Google hoặc Microsoft Authenticator, chọn thêm tài khoản thủ công, loại theo thời gian (TOTP), rồi nhập khóa bên dưới.</p>
+<p>Khóa thiết lập: <code>{{ secret }}</code></p>
+<p>Thông số: SHA1, 6 số, 30 giây. Phiên thiết lập hết hạn sau 10 phút.</p>
+<details><summary>URI dùng cho ứng dụng hỗ trợ nhập tài khoản</summary><code>{{ provisioning_uri }}</code></details>
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="stage" value="confirm">
+  {{ code_form.non_field_errors }}
+  {% for field in code_form %}
+  <div class="form-row">{{ field.errors }}{{ field.label_tag }}{{ field }}</div>
+  {% endfor %}
+  <div class="submit-row"><button type="submit">Xác nhận thiết bị và vào quản trị</button></div>
+</form>
+{% else %}
+<p>Xác thực tài khoản nhân viên để thiết lập thiết bị lần đầu.</p>
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="stage" value="start">
+  {{ credentials_form.non_field_errors }}
+  {% for field in credentials_form %}
+  <div class="form-row">{{ field.errors }}{{ field.label_tag }}{{ field }}</div>
+  {% endfor %}
+  <div class="submit-row"><button type="submit">Bắt đầu thiết lập</button></div>
+</form>
+{% endif %}
+<p><a href="{{ login_url }}">Về trang đăng nhập</a></p>
+{% endblock %}

@@ -6,6 +6,8 @@
 - **Phân công 5 thành viên:** [docs/PHAN_CONG.md](docs/PHAN_CONG.md)
 - **Quy trình làm việc:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Hướng dẫn nền tảng (đọc trước khi code):** [docs/NEN_TANG.md](docs/NEN_TANG.md)
+- **TV2 – chạy và kiểm tra quản trị/TOTP:** [docs/TV2_KIEM_TRA.md](docs/TV2_KIEM_TRA.md)
+- **TV2 – bàn giao sau sửa lỗi:** [docs/review-tv2/BAN_GIAO_SAU_SUA_LOI.md](docs/review-tv2/BAN_GIAO_SAU_SUA_LOI.md)
 - **Site staging (tự cập nhật khi merge vào `main`):** xem mục *Environments → staging* ở trang repo, hoặc tab Actions → lần chạy "Deploy to staging" gần nhất.
 
 ## Chạy trên máy
@@ -20,4 +22,5 @@ Trên Windows, nếu `pip install mysqlclient` lỗi, cài "Microsoft C++ Build 
 
 ## Hiện trạng
 - **Xong (TV5 – nền tảng):** mã hóa cột, kết nối MySQL TLS có xác minh, tách tài khoản migrate/ứng dụng với quyền theo bảng, Dockerfile an toàn + khóa hash, CI có Semgrep/Bandit/pip-audit, deploy tự động có bước migrate riêng.
-- **Đang làm:** TV1–TV4 theo bảng phân công.
+- **TV2 đã bổ sung:** TOTP, cổng quản trị MFA, chống leo thang quyền, test, tài liệu và slide. Admin sản phẩm/đơn và audit có adapter, chờ app TV1/TV3; bằng chứng MySQL chờ TV5. Xem hướng dẫn TV2 để biết kết quả kiểm tra và phần chờ tích hợp.
+- **Đang làm:** các app TV1/TV3 và phần giao diện/cấu hình TV4 theo bảng phân công.

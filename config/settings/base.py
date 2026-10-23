@@ -1,9 +1,12 @@
+import os
 from pathlib import Path
+
+from .admin_security import admin_url_from_env
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "config.admin_site.SecureAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -11,6 +14,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "core",
     "dbsec",
+    "mfa.apps.MFAConfig",
 ]
 
 MIDDLEWARE = [
@@ -51,3 +55,34 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+ADMIN_URL = admin_url_from_env()
+TOTP_ENROLLMENT_ENABLED = os.environ.get("TOTP_ENROLLMENT_ENABLED", "0") == "1"
+SESSION_COOKIE_AGE = 1800
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Strict"
+AUTHENTICATION_BACKENDS = ["mfa.backends.StaffMFAAuthenticationBackend"]
+
+# Shared by Django's admin creation/change/reset forms and createsuperuser.
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "mfa.validators.MaximumLengthValidator", "OPTIONS": {"max_length": 128}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"security_event": {"format": "%(levelname)s %(name)s %(message)s"}},
+    "handlers": {
+        "security_console": {
+            "class": "logging.StreamHandler",
+            "level": "INFO",
+            "formatter": "security_event",
+        },
+    },
+    "loggers": {
+        "security.mfa": {"handlers": ["security_console"], "level": "INFO", "propagate": False},
+    },
+}
