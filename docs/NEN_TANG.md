@@ -14,6 +14,8 @@ Production **từ chối khởi động** nếu: thiếu biến CSDL, user CSDL 
 
 **Không bao giờ** ghi mật khẩu, khóa hay token vào code. Production đọc mọi bí mật từ biến môi trường (lấy từ Azure Key Vault).
 
+**Thêm biến môi trường bắt buộc mới** (ví dụ `DJANGO_ADMIN_URL`): khai báo tên + giá trị giả vào `deploy/staging.env.example` trong cùng PR và tag TV5. CI nạp `config.settings.production` với đúng danh sách này, nên thiếu khai báo thì PR đỏ. TV5 cấu hình giá trị thật trên Azure **trước khi merge**; nếu không, bước job migrate của deploy sẽ lỗi và site giữ bản cũ.
+
 ## 2. Mã hóa dữ liệu nhạy cảm trong CSDL (DR-10)
 Dùng cho mọi giá trị bí mật phải lưu được và đọc lại được (ví dụ khóa TOTP của TV2). **Không dùng cho mật khẩu** (mật khẩu dùng Argon2 của Django, không giải mã được).
 
