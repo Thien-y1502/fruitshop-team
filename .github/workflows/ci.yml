@@ -28,6 +28,12 @@ jobs:
           python manage.py makemigrations --check --dry-run
       - name: Tests
         run: python manage.py test
+      - name: Production settings load with the staging variables
+        run: |
+          set -a
+          . deploy/staging.env.example
+          set +a
+          python manage.py check --settings=config.settings.production
       - name: Project static checks (TV4, runs once scripts/static_checks.py exists)
         run: if [ -f scripts/static_checks.py ]; then python scripts/static_checks.py; else echo "not added yet"; fi
 
