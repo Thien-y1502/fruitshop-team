@@ -32,10 +32,13 @@ class LoggingRegressionTests(SimpleTestCase):
         output = io.StringIO()
         handler = logging.StreamHandler(output)
         logger.addHandler(handler)
+
         try:
-            record_event(None, "mfa_logging_regression")
+            with mock.patch("audit.services.record_event"):
+                record_event(None, "mfa_logging_regression")
         finally:
             logger.removeHandler(handler)
+
         self.assertIn("event=mfa_logging_regression", output.getvalue())
         self.assertIn("actor_id=None", output.getvalue())
 

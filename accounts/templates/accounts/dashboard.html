@@ -1,0 +1,22 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Tài khoản | FruitShop{% endblock %}
+{% block content %}
+<div class="card wide">
+  <h1>Xin chào, {{ request.user.username }}</h1>
+  <p class="sub">Bạn đã đăng nhập thành công. Đây là giao diện demo phần TV1; TV4 sẽ ghép giao diện cửa hàng.</p>
+  <p><strong>Email:</strong> {{ request.user.email }}</p>
+  <p><a class="button" href="{% url 'accounts:password_change' %}">Đổi mật khẩu</a></p>
+  <h2>Nhật ký bảo mật của tài khoản (10 mục mới nhất)</h2>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Thời gian</th><th>Sự kiện</th><th>IP</th></tr></thead>
+    <tbody>
+    {% for item in recent_events %}
+      <tr><td>{{ item.created_at|date:'d/m/Y H:i:s' }}</td><td>{{ item.get_event_display }}</td><td>{{ item.ip_address|default:'Không rõ' }}</td></tr>
+    {% empty %}
+      <tr><td colspan="3" class="muted">Chưa có hoạt động nào.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="muted">Lần đăng nhập không thành công không được gắn vào tài khoản cụ thể để tránh xác nhận danh tính từ tên đăng nhập do người dùng nhập.</p>
+</div>
+{% endblock %}

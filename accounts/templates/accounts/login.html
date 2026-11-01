@@ -1,0 +1,21 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Đăng nhập | FruitShop{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Đăng nhập</h1>
+  <p class="sub">Đăng nhập để sử dụng tài khoản FruitShop.</p>
+  <form method="post" autocomplete="on">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="{{ form.username.id_for_label }}">Tên đăng nhập</label>
+    {{ form.username }}
+    <label for="{{ form.password.id_for_label }}">Mật khẩu</label>
+    {{ form.password }}
+    {% for error in form.non_field_errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
+    {% for error in form.username.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
+    {% for error in form.password.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
+    <button type="submit" class="full">Đăng nhập</button>
+  </form>
+  <p class="bottom">Chưa có tài khoản? <a href="{% url 'accounts:register' %}">Đăng ký</a></p>
+</div>
+{% endblock %}

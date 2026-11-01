@@ -15,6 +15,8 @@ INSTALLED_APPS = [
     "core",
     "dbsec",
     "mfa.apps.MFAConfig",
+    "accounts",
+    "audit",
 ]
 
 MIDDLEWARE = [
@@ -86,3 +88,21 @@ LOGGING = {
         "security.mfa": {"handlers": ["security_console"], "level": "INFO", "propagate": False},
     },
 }
+
+# TV1 - Authentication and Brute Force Protection
+
+# Maximum failed attempts per IP and username
+TV1_IDENTITY_MAX_FAILURES = 5
+
+# Maximum failed attempts across usernames from one IP
+TV1_IP_MAX_FAILURES = 20
+
+# Time window for counting failed attempts (minutes)
+TV1_FAILURE_WINDOW_MINUTES = 15
+
+# Temporary lockout duration (minutes)
+TV1_LOCKOUT_MINUTES = 15
+
+# Customer authentication routes
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "accounts:dashboard"
