@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from .admin_security import admin_url_from_env
+from .admin_security import admin_url_from_env, trusted_proxy_cidrs_from_env
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -60,6 +60,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 ADMIN_URL = admin_url_from_env()
 TOTP_ENROLLMENT_ENABLED = os.environ.get("TOTP_ENROLLMENT_ENABLED", "0") == "1"
+TRUSTED_PROXY_CIDRS = trusted_proxy_cidrs_from_env()
 SESSION_COOKIE_AGE = 1800
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Strict"

@@ -1,21 +1,8 @@
 
 """Central security audit service for TV1 and TV2."""
 
-import ipaddress
-
+from core.request_ip import client_ip
 from .models import AuditEvent
-
-
-def client_ip(request):
-    if request is None:
-        return None
-
-    raw = request.META.get("REMOTE_ADDR", "")
-
-    try:
-        return str(ipaddress.ip_address(raw))
-    except (ValueError, TypeError):
-        return None
 
 
 def record_event(

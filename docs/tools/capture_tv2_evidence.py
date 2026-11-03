@@ -4,6 +4,7 @@ Run from the project root with Playwright installed. Uses Edge on Windows or
 Playwright's installed Chromium. Never opens an external site or the user's DB.
 """
 import os
+import io
 import secrets
 import sys
 import threading
@@ -46,7 +47,10 @@ def main():
     try:
         call_command("migrate", verbosity=0, interactive=False)
         password = secrets.token_urlsafe(30)
-        get_user_model().objects.create_superuser("tv2_demo_staff", password=password)
+        user = get_user_model().objects.create_superuser("tv2_demo_staff", password=password)
+        authorization_output = io.StringIO()
+        call_command("authorize_admin_mfa", str(user.pk), stdout=authorization_output)
+        enrollment_token = authorization_output.getvalue().strip()
         server = make_server("127.0.0.1", 0, StaticFilesHandler(WSGIHandler()), handler_class=QuietHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -63,6 +67,7 @@ def main():
             page.get_by_role("link", name="Thiết lập thiết bị TOTP lần đầu").click()
             page.get_by_label("Tên đăng nhập").fill("tv2_demo_staff")
             page.get_by_label("Mật khẩu").fill(password)
+            page.get_by_label("Mã cho phép đăng ký do người vận hành cấp").fill(enrollment_token)
             page.get_by_role("button", name="Bắt đầu thiết lập").click()
             secret = page.locator("code").first.inner_text()
             page.get_by_label("Mã xác thực 6 số").fill(totp(secret))

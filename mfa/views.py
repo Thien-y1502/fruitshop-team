@@ -13,12 +13,14 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
 from dbsec.crypto import DecryptionError, decrypt_text, encrypt_text
+from core.request_ip import client_ip
 
+from .enrollment import token_digest, valid_grant
 from .events import record_event
-from .forms import AdminLoginForm, EnrollmentCodeForm, StaffCredentialsForm
+from .forms import AdminLoginForm, EnrollmentCodeForm, EnrollmentCredentialsForm
 from .models import TOTPDevice
-from .services import (PENDING_SESSION_KEY, clear_failures, consume_code, is_verified,
-                       mark_verified, release_attempt, reserve_attempts)
+from .services import (PENDING_SESSION_KEY, consume_code, is_verified,
+                       mark_verified, release_attempt, reserve_attempts, reserve_totp_attempt)
 from .totp import generate_secret, matching_step, provisioning_uri
 
 ERROR = "Không thể xác thực. Vui lòng kiểm tra thông tin hoặc thử lại sau."
@@ -30,7 +32,8 @@ class AdminPasswordChangeView(PasswordChangeView):
         from .services import MFA_SESSION_KEY
 
         response = super().form_valid(form)
-        events.record_event(self.request.user, "admin_password_changed", "User", self.request.user.pk)
+        events.record_event(self.request.user, "admin_password_changed", "User", self.request.user.pk,
+                            request=self.request)
         # A changed password/session must pass MFA again before entering admin.
         self.request.session.pop(MFA_SESSION_KEY, None)
         return response
@@ -56,8 +59,7 @@ def _staff(request, form):
 
 
 def _attempt(request, username):
-    # REMOTE_ADDR is supplied by the server; never accept arbitrary forwarded headers.
-    return reserve_attempts(username[:150], request.META.get("REMOTE_ADDR", "")[:128])
+    return reserve_attempts(username[:150], client_ip(request))
 
 
 def _context(site, request, **values):
@@ -75,15 +77,19 @@ def admin_login(request, site, extra_context=None):
         key = _attempt(request, request.POST.get("username", ""))
         user = _staff(request, form) if key else None
         device = TOTPDevice.objects.filter(user=user, is_active=True).first() if user else None
-        if device and consume_code(device, form.cleaned_data["code"]):
+        totp_key = reserve_totp_attempt(user) if device else None
+        if device and totp_key and consume_code(device, form.cleaned_data["code"]):
             login(request, user)
             request.session.pop(PENDING_SESSION_KEY, None)
             mark_verified(request, user, device)
-            clear_failures(key)
-            record_event(user, "mfa_login_success", object_id=device.pk)
+            release_attempt(key)
+            release_attempt(totp_key)
+            record_event(user, "mfa_login_success", object_id=device.pk, request=request)
             # A submitted next URL must never take a staff session outside the admin.
             return redirect(f"{site.name}:index")
-        record_event(None, "mfa_login_failed" if key else "mfa_login_blocked")
+        blocked = not key or (device is not None and not totp_key)
+        record_event(None, "mfa_login_blocked" if blocked else "mfa_login_failed",
+                     request=request, username=request.POST.get("username", ""))
         form = _error_form(AdminLoginForm)  # identical errors for unknown, disabled, locked or malformed credentials
     return render(request, "mfa/login.html", _context(site, request, form=form, title="Đăng nhập quản trị"))
 
@@ -94,45 +100,50 @@ def _pending(request):
         request.session.pop(PENDING_SESSION_KEY, None)
         return None, None
     user = get_user_model().objects.filter(pk=pending.get("user_id"), is_active=True, is_staff=True).first()
-    if not user or not hmac.compare_digest(user.get_session_auth_hash(), pending.get("auth_hash", "")):
+    if (not user or not hmac.compare_digest(user.get_session_auth_hash(), pending.get("auth_hash", ""))
+            or not valid_grant(user, pending.get("grant_digest", ""))):
         request.session.pop(PENDING_SESSION_KEY, None)
         return None, None
     return user, pending
 
 
 @never_cache
-@sensitive_post_parameters("password", "code")
+@sensitive_post_parameters("password", "code", "enrollment_token")
 @require_http_methods(["GET", "POST"])
 def enroll(request, site):
     if not settings.TOTP_ENROLLMENT_ENABLED:
         request.session.pop(PENDING_SESSION_KEY, None)
         raise Http404
     user, pending = _pending(request)
-    credentials_form = StaffCredentialsForm()
+    credentials_form = EnrollmentCredentialsForm()
     code_form = EnrollmentCodeForm()
     if request.method == "POST" and request.POST.get("stage") == "start":
-        credentials_form = StaffCredentialsForm(request.POST)
+        credentials_form = EnrollmentCredentialsForm(request.POST)
         key = _attempt(request, request.POST.get("username", ""))
         user = _staff(request, credentials_form) if key else None
-        if user and not TOTPDevice.objects.filter(user=user).exists():
+        grant = valid_grant(user, token_digest(credentials_form.cleaned_data["enrollment_token"])) if user else None
+        if grant and not TOTPDevice.objects.filter(user=user).exists():
             request.session.cycle_key()
             request.session[PENDING_SESSION_KEY] = {
                 "user_id": user.pk, "auth_hash": user.get_session_auth_hash(),
                 "secret": encrypt_text(generate_secret()), "started": time.time(), "backend": user.backend,
+                "grant_digest": grant.token_digest,
             }
             release_attempt(key)
             # A successful password check must not reset earlier MFA failures.
-            record_event(user, "mfa_enrollment_started")
+            record_event(user, "mfa_enrollment_started", request=request)
             return redirect(f"{site.name}:mfa_enroll")
         user, pending = None, None
         request.session.pop(PENDING_SESSION_KEY, None)
-        credentials_form = _error_form(StaffCredentialsForm)
-        record_event(None, "mfa_enrollment_failed" if key else "mfa_enrollment_blocked")
+        credentials_form = _error_form(EnrollmentCredentialsForm)
+        record_event(None, "mfa_enrollment_failed" if key else "mfa_enrollment_blocked",
+                     request=request, username=request.POST.get("username", ""))
     elif request.method == "POST":
         key = _attempt(request, user.get_username() if user else "")
+        totp_key = reserve_totp_attempt(user) if key and user else None
         code_form = EnrollmentCodeForm(request.POST)
         step = None
-        if key and user and code_form.is_valid():
+        if totp_key and code_form.is_valid():
             try:
                 step = matching_step(decrypt_text(pending["secret"]), code_form.cleaned_data["code"])
             except (DecryptionError, ValueError, TypeError):
@@ -142,24 +153,30 @@ def enroll(request, site):
                 with transaction.atomic():
                     # Serialize enrollment against any concurrent enrollment of this user.
                     locked_user = get_user_model().objects.select_for_update().get(pk=user.pk)
+                    grant = valid_grant(locked_user, pending["grant_digest"])
                     if (not locked_user.is_active or not locked_user.is_staff
-                            or not hmac.compare_digest(locked_user.get_session_auth_hash(), pending["auth_hash"])):
+                            or not hmac.compare_digest(locked_user.get_session_auth_hash(), pending["auth_hash"])
+                            or not grant):
                         raise IntegrityError("Enrollment credentials changed")
                     device = TOTPDevice.objects.create(user=locked_user, encrypted_secret=pending["secret"], last_step=step)
+                    grant.delete()
             except IntegrityError:
                 request.session.pop(PENDING_SESSION_KEY, None)
+                record_event(user, "mfa_enrollment_failed", request=request)
                 return redirect(f"{site.name}:login")
             # Enrollment consumes the code and creates a full MFA session.
             login(request, user, backend=pending["backend"])
             request.session.pop(PENDING_SESSION_KEY, None)
             mark_verified(request, user, device)
-            clear_failures(key)
-            record_event(user, "mfa_enrollment_success", object_id=device.pk)
+            release_attempt(key)
+            release_attempt(totp_key)
+            record_event(user, "mfa_enrollment_success", object_id=device.pk, request=request)
             return redirect(f"{site.name}:index")
         code_form = _error_form(EnrollmentCodeForm)
         if not user:
-            credentials_form = _error_form(StaffCredentialsForm, "Phiên đăng ký đã hết hạn. Vui lòng xác thực lại.")
-        record_event(user, "mfa_enrollment_failed" if key else "mfa_enrollment_blocked")
+            credentials_form = _error_form(EnrollmentCredentialsForm, "Phiên đăng ký đã hết hạn. Vui lòng xác thực lại.")
+        blocked = not key or (user is not None and not totp_key)
+        record_event(user, "mfa_enrollment_blocked" if blocked else "mfa_enrollment_failed", request=request)
     secret = uri = None
     if pending:
         try:

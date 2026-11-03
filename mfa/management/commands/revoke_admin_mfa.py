@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from mfa.events import record_event
-from mfa.models import TOTPDevice
+from mfa.models import TOTPDevice, TOTPEnrollmentGrant
 
 
 class Command(BaseCommand):
@@ -22,5 +22,7 @@ class Command(BaseCommand):
                 raise CommandError("No TOTP device to revoke")
             device_id = device.pk
             device.delete()
+            TOTPEnrollmentGrant.objects.filter(user=user).delete()
             record_event(user, "mfa_device_revoked", object_id=device_id)
-        self.stdout.write(self.style.SUCCESS("Device revoked. Enable enrollment briefly to register a replacement."))
+        self.stdout.write(self.style.SUCCESS(
+            "Device revoked. Run authorize_admin_mfa for this user and enable enrollment briefly to register a replacement."))

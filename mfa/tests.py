@@ -329,8 +329,15 @@ class SessionGateTests(MFATestBase):
 
 @override_settings(TOTP_ENROLLMENT_ENABLED=True)
 class EnrollmentTests(MFATestBase):
+    def setUp(self):
+        super().setUp()
+        output = io.StringIO()
+        call_command("authorize_admin_mfa", str(self.other_staff.pk), stdout=output)
+        self.enrollment_token = output.getvalue().strip()
+
     def start(self):
-        return self.client.post(self.enroll_url, {"stage": "start", "username": "staff2", "password": PASSWORD})
+        return self.client.post(self.enroll_url, {"stage": "start", "username": "staff2", "password": PASSWORD,
+                                                 "enrollment_token": self.enrollment_token})
 
     def confirm(self, code=None):
         pending = self.client.session[PENDING_SESSION_KEY]
@@ -526,8 +533,8 @@ class OperationalTests(MFATestBase):
         self.assertEqual(self.client.get(self.index_url).status_code, 302)
 
     def test_cleanup_retains_live_counters(self):
-        reserve_attempts("staff", "192.0.2.5")
-        AuthenticationAttempt.objects.filter(key=bucket_key("account:staff")).update(
+        reservations = reserve_attempts("staff", "192.0.2.5")
+        AuthenticationAttempt.objects.filter(key=reservations[-1][0]).update(
             window_started=timezone.now() - timedelta(minutes=16))
         call_command("cleanup_mfa_attempts", stdout=io.StringIO())
         self.assertEqual(AuthenticationAttempt.objects.count(), 1)
@@ -545,10 +552,11 @@ class OperationalTests(MFATestBase):
         module.record_event = mock.Mock()
         with mock.patch("mfa.events.apps.is_installed", return_value=True), mock.patch.dict(sys.modules, {"audit.services": module}):
             record_event(self.staff, "mfa_test", object_id=self.device.pk)
-        module.record_event.assert_called_once_with(self.staff, "mfa_test", "TOTPDevice", self.device.pk)
+        module.record_event.assert_called_once_with(None, "mfa_test", actor=self.staff, username="",
+                                                    object_type="TOTPDevice", object_id=self.device.pk)
 
     def test_mfa_runtime_tables_have_no_ddl_or_grant_option(self):
-        for privileges in runtime_grants(["mfa_totpdevice", "mfa_authenticationattempt"]).values():
+        for privileges in runtime_grants(["mfa_totpdevice", "mfa_authenticationattempt", "mfa_totpenrollmentgrant"]).values():
             self.assertFalse(FORBIDDEN.intersection(privileges))
 
 
