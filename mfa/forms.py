@@ -14,6 +14,13 @@ class AdminLoginForm(StaffCredentialsForm):
                            widget=forms.TextInput(attrs={"autocomplete": "one-time-code", "inputmode": "numeric"}))
 
 
+class EnrollmentCredentialsForm(StaffCredentialsForm):
+    enrollment_token = forms.CharField(
+        label="Mã cho phép đăng ký do người vận hành cấp", max_length=128, strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "off"}),
+    )
+
+
 class EnrollmentCodeForm(forms.Form):
     code = forms.RegexField(r"\A[0-9]{6}\Z", label="Mã xác thực 6 số", max_length=6,
                            widget=forms.TextInput(attrs={"autocomplete": "one-time-code", "inputmode": "numeric"}))

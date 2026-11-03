@@ -15,7 +15,7 @@
   <div class="submit-row"><button type="submit">Xác nhận thiết bị và vào quản trị</button></div>
 </form>
 {% else %}
-<p>Xác thực tài khoản nhân viên để thiết lập thiết bị lần đầu.</p>
+<p>Nhập tài khoản, mật khẩu và mã cho phép đăng ký do người vận hành cấp riêng. Mã có hiệu lực 10 phút và chỉ dùng cho tài khoản được cấp.</p>
 <form method="post">
   {% csrf_token %}
   <input type="hidden" name="stage" value="start">
