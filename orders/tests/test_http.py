@@ -1,0 +1,232 @@
+"""Authentication, CSRF, owned receipts, tamper resistance and response recovery."""
+from decimal import Decimal
+from unittest import mock
+from uuid import uuid4
+
+from django.contrib.auth.models import AnonymousUser
+from django.core.exceptions import PermissionDenied
+from django.db import OperationalError
+from django.http import Http404
+from django.test import Client
+from django.urls import Resolver404, resolve, reverse
+
+from catalog.models import Product
+from orders import services
+from orders.models import Order
+from orders.tests import CheckoutTestCase
+
+
+class CheckoutHTTPTests(CheckoutTestCase):
+    def setUp(self):
+        self.review_url = reverse("checkout:review")
+        self.place_url = reverse("checkout:place")
+        self.client.force_login(self.owner)
+
+    def test_review_and_head_do_not_mutate_or_reserve_a_key(self):
+        self.make_cart()
+        before = self.state()
+        first = self.client.get(self.review_url)
+        second = self.client.get(self.review_url)
+        self.assertEqual(first.status_code, 200)
+        self.assertNotEqual(first.context["form"].initial["checkout_key"], second.context["form"].initial["checkout_key"])
+        self.assertEqual(self.client.head(self.review_url).status_code, 200)
+        self.assertEqual(self.state(), before)
+
+    def test_review_without_cart_is_read_only(self):
+        response = self.client.get(self.review_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["snapshot"].cart_id)
+
+    def test_success_and_replay_redirect_303_to_same_owned_receipt(self):
+        self.make_cart()
+        key = str(uuid4())
+        first = self.client.post(self.place_url, {"checkout_key": key})
+        self.assertEqual(first.status_code, 303)
+        order = Order.objects.get()
+        self.assertEqual(first["Location"], reverse("checkout:receipt", args=[order.pk]))
+        before = self.state()
+        second = self.client.post(self.place_url, {"checkout_key": key})
+        self.assertEqual(second.status_code, 303)
+        self.assertEqual(second["Location"], first["Location"])
+        self.assertEqual(self.state(), before)
+        receipt = self.client.get(first["Location"])
+        self.assertContains(receipt, "Xoài")
+        self.assertNotContains(receipt, key)
+
+    def test_business_error_preserves_same_key_and_all_data(self):
+        self.make_cart()
+        Product.objects.filter(pk=self.product.pk).update(is_active=False)
+        before = self.state()
+        key = str(uuid4())
+        response = self.client.post(self.place_url, {"checkout_key": key})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.context["form"]["checkout_key"].value(), key)
+        self.assertEqual(self.state(), before)
+
+    def test_empty_cart_is_400(self):
+        before = self.state()
+        self.assertEqual(self.client.post(self.place_url, {"checkout_key": str(uuid4())}).status_code, 400)
+        self.assertEqual(self.state(), before)
+
+    def test_bad_keys_do_not_auto_generate_another_key(self):
+        self.make_cart()
+        before = self.state()
+        for key in (None, "", "bad", "a" * 100, "' OR '1'='1", "<script>alert(1)</script>"):
+            data = {} if key is None else {"checkout_key": key}
+            with self.subTest(key=key):
+                response = self.client.post(self.place_url, data)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("checkout_key", response.context["form"].errors)
+        self.assertEqual(self.state(), before)
+
+    def test_client_order_fields_cannot_select_cart_or_change_totals(self):
+        self.make_cart()
+        other_cart = self.make_cart(actor=self.other, lines=[(self.second_product, 1)])
+        key = str(uuid4())
+        response = self.client.post(self.place_url, {
+            "checkout_key": key, "user_id": self.other.pk, "cart_id": other_cart.pk,
+            "product_id": self.second_product.pk, "product_ids": [self.second_product.pk],
+            "quantity": "100", "price": "0", "total": "0", "status": "completed",
+            "order_id": "999999", "next": "https://example.invalid/",
+        })
+        self.assertEqual(response.status_code, 303)
+        self.assertTrue(response["Location"].startswith("/checkout/receipt/"))
+        order = Order.objects.get()
+        self.assertEqual((order.user_id, order.total, order.status), (self.owner.pk, Decimal("130000.00"), "pending"))
+        self.assertEqual(order.items.get().quantity, 2)
+        self.assertEqual(other_cart.items.count(), 1)
+
+    def test_client_cannot_exclude_bad_line_by_sending_only_active_product_id(self):
+        self.make_cart(lines=[(self.product, 1), (self.second_product, 1)])
+        Product.objects.filter(pk=self.second_product.pk).update(is_active=False)
+        before = self.state()
+        response = self.client.post(self.place_url, {"checkout_key": str(uuid4()), "product_id": self.product.pk})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.state(), before)
+
+    def test_other_users_receipt_is_404_for_customer_staff_and_superuser(self):
+        order = self.make_order(actor=self.other)
+        url = reverse("checkout:receipt", args=[order.pk])
+        before = self.state()
+        for staff, superuser in ((False, False), (True, False), (True, True)):
+            self.owner.is_staff, self.owner.is_superuser = staff, superuser
+            self.owner.save()
+            self.client.force_login(self.owner)
+            self.assertEqual(self.client.get(url).status_code, 404)
+            with self.assertRaises(Http404):
+                services.get_receipt(actor=self.owner, order_id=order.pk)
+        self.assertEqual(self.state(), before)
+
+    def test_bad_receipt_ids_are_404_before_service_queries(self):
+        for value in ("0", "-1", "01", "bad", "1.5", "9223372036854775808", "9" * 100, "' OR '1'='1"):
+            with self.subTest(value=value):
+                self.assertEqual(self.client.get(reverse("checkout:receipt", args=[value])).status_code, 404)
+                with self.assertNumQueries(0), self.assertRaises(Http404):
+                    services.get_receipt(actor=self.owner, order_id=value)
+        self.assertEqual(self.client.get(reverse("checkout:receipt", args=[999999])).status_code, 404)
+
+    def test_receipt_get_and_head_are_read_only(self):
+        order = self.make_order()
+        before = self.state()
+        url = reverse("checkout:receipt", args=[order.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.head(url).status_code, 200)
+        self.assertEqual(self.state(), before)
+
+    def test_anonymous_valid_requests_redirect_to_login(self):
+        order = self.make_order()
+        authenticated = Client(enforce_csrf_checks=True)
+        authenticated.force_login(self.owner)
+        authenticated.get(self.review_url)
+        token = authenticated.cookies["csrftoken"].value
+        anonymous = Client(enforce_csrf_checks=True)
+        anonymous.cookies["csrftoken"] = token
+        before = self.state()
+        self.assertEqual(anonymous.get(self.review_url).status_code, 302)
+        self.assertEqual(anonymous.get(reverse("checkout:receipt", args=[order.pk])).status_code, 302)
+        response = anonymous.post(self.place_url, {"checkout_key": str(uuid4()), "csrfmiddlewaretoken": token})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith("/accounts/login/?next="))
+        self.assertEqual(self.state(), before)
+
+    def test_disabled_user_cannot_checkout_or_read_receipt(self):
+        self.make_cart()
+        order = self.make_order()
+        type(self.owner).objects.filter(pk=self.owner.pk).update(is_active=False)
+        before = self.state()
+        self.assertEqual(self.client.post(self.place_url, {"checkout_key": str(uuid4())}).status_code, 302)
+        self.assertEqual(self.client.get(reverse("checkout:receipt", args=[order.pk])).status_code, 302)
+        with self.assertRaises(PermissionDenied):
+            services.get_receipt(actor=self.owner, order_id=order.pk)
+        with self.assertRaises(PermissionDenied):
+            services.get_receipt(actor=AnonymousUser(), order_id=order.pk)
+        self.assertEqual(self.state(), before)
+
+    def test_wrong_methods_never_mutate(self):
+        self.make_cart()
+        order = self.make_order()
+        before = self.state()
+        self.assertEqual(self.client.get(self.place_url).status_code, 405)
+        for method in ("put", "patch", "delete"):
+            self.assertEqual(getattr(self.client, method)(self.place_url).status_code, 405)
+        self.assertEqual(self.client.post(self.review_url).status_code, 405)
+        self.assertEqual(self.client.post(reverse("checkout:receipt", args=[order.pk])).status_code, 405)
+        self.assertEqual(self.state(), before)
+
+    def test_csrf_missing_wrong_and_valid_tokens(self):
+        self.make_cart()
+        before = self.state()
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.owner)
+        client.get(self.review_url)
+        key = str(uuid4())
+        self.assertEqual(client.post(self.place_url, {"checkout_key": key}).status_code, 403)
+        self.assertEqual(client.post(self.place_url, {"checkout_key": key, "csrfmiddlewaretoken": "x" * 32}).status_code, 403)
+        self.assertEqual(self.state(), before)
+        token = client.cookies["csrftoken"].value
+        self.assertEqual(client.post(self.place_url, {"checkout_key": key, "csrfmiddlewaretoken": token}).status_code, 303)
+
+    def test_snapshot_html_is_escaped_and_later_product_changes_do_not_rewrite_it(self):
+        payload = "<script>alert(1)</script>"
+        Product.objects.filter(pk=self.product.pk).update(name=payload)
+        self.make_cart()
+        response = self.client.post(self.place_url, {"checkout_key": str(uuid4())})
+        Product.objects.filter(pk=self.product.pk).update(name="Tên khác", price=Decimal("1.00"))
+        receipt = self.client.get(response["Location"])
+        self.assertContains(receipt, "&lt;script&gt;alert(1)&lt;/script&gt;")
+        self.assertNotContains(receipt, payload)
+        self.assertNotContains(receipt, "Tên khác")
+
+    def test_known_lock_conflict_is_409_with_same_key_and_no_followup_query(self):
+        self.make_cart()
+        key = str(uuid4())
+        before = self.state()
+        with mock.patch("orders.services.checkout", side_effect=services.CheckoutBusyError("Vui lòng thử lại.")) as checkout:
+            with mock.patch("orders.checkout_views.get_cart_snapshot") as snapshot:
+                response = self.client.post(self.place_url, {"checkout_key": key})
+            snapshot.assert_not_called()
+            checkout.assert_called_once()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.context["form"]["checkout_key"].value(), key)
+        self.assertEqual(self.state(), before)
+
+    def test_unknown_database_error_does_not_claim_failed_commit_or_expose_details(self):
+        self.make_cart()
+        key = str(uuid4())
+        before = self.state()
+        with mock.patch("orders.services.checkout", side_effect=OperationalError("driver-sensitive-details")):
+            with mock.patch("orders.checkout_views.get_cart_snapshot") as snapshot:
+                response = self.client.post(self.place_url, {"checkout_key": key})
+            snapshot.assert_not_called()
+        self.assertContains(response, "Chưa xác nhận được kết quả", status_code=503)
+        self.assertNotContains(response, "driver-sensitive-details", status_code=503)
+        self.assertEqual(response.context["form"]["checkout_key"].value(), key)
+        self.assertEqual(self.state(), before)
+
+    def test_no_lifecycle_or_admin_endpoints_are_mounted(self):
+        order = self.make_order()
+        before = self.state()
+        for path in (f"/orders/{order.pk}/cancel/", f"/orders/{order.pk}/edit/", "/orders/", "/admin/"):
+            with self.subTest(path=path), self.assertRaises(Resolver404):
+                resolve(path)
+        self.assertEqual(self.state(), before)
