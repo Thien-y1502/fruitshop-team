@@ -1,0 +1,7 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Không thể xác minh | FruitShop{% endblock %}
+{% block content %}
+<div class="card"><h1>Liên kết không hợp lệ hoặc đã hết hạn</h1>
+<p><a href="{% url 'accounts:resend_verification' %}">Gửi lại email xác minh</a></p>
+</div>
+{% endblock %}

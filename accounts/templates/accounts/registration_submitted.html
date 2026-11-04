@@ -1,0 +1,9 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Kiểm tra email | FruitShop{% endblock %}
+{% block content %}
+<div class="card"><h1>Kiểm tra email</h1>
+<p>{{ notice }}</p>
+<p class="helptext">Nếu chưa nhận được email, vui lòng kiểm tra thư rác hoặc yêu cầu gửi lại.</p>
+<p><a href="{% url 'accounts:resend_verification' %}">Gửi lại hướng dẫn</a></p>
+</div>
+{% endblock %}

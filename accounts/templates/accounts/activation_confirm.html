@@ -1,0 +1,9 @@
+{% extends 'accounts/base.html' %}
+{% block title %}Xác minh tài khoản | FruitShop{% endblock %}
+{% block content %}
+<div class="card"><h1>Xác minh email</h1>
+<p>Để kích hoạt tài khoản, hãy xác nhận yêu cầu dưới đây.</p>
+<form method="post">{% csrf_token %}
+<button type="submit" class="full">Xác minh và kích hoạt tài khoản</button>
+</form></div>
+{% endblock %}

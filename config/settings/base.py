@@ -92,17 +92,34 @@ LOGGING = {
 # TV1 - Authentication and Brute Force Protection
 
 # Maximum failed attempts per IP and username
-TV1_IDENTITY_MAX_FAILURES = 5
 
 # Maximum failed attempts across usernames from one IP
-TV1_IP_MAX_FAILURES = 20
 
 # Time window for counting failed attempts (minutes)
-TV1_FAILURE_WINDOW_MINUTES = 15
 
 # Temporary lockout duration (minutes)
-TV1_LOCKOUT_MINUTES = 15
 
 # Customer authentication routes
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "accounts:dashboard"
+
+# BEGIN TV1 SECURITY HARDENING 2026
+# Account-wide throttle works across changing IPs. No app-wide IP lockout.
+import os as _tv1_os
+TV1_IDENTITY_MAX_FAILURES = 5
+TV1_FAILURE_WINDOW_MINUTES = 15
+TV1_LOCKOUT_MINUTES = 15
+TV1_REGISTRATION_MAX_ATTEMPTS = 3
+TV1_REGISTRATION_WINDOW_MINUTES = 30
+TV1_REGISTRATION_LOCKOUT_MINUTES = 30
+# Only explicit ingress/gateway CIDRs approved by TV4; blank means ignore XFF.
+TV1_TRUSTED_PROXY_CIDRS = tuple(
+    s.strip() for s in _tv1_os.environ.get("TV1_TRUSTED_PROXY_CIDRS", "").split(",") if s.strip()
+)
+TV1_TURNSTILE_SITE_KEY = _tv1_os.environ.get("TV1_TURNSTILE_SITE_KEY", "")
+TV1_TURNSTILE_SECRET_KEY = _tv1_os.environ.get("TV1_TURNSTILE_SECRET_KEY", "")
+TV1_TURNSTILE_EXPECTED_HOSTNAME = _tv1_os.environ.get("TV1_TURNSTILE_EXPECTED_HOSTNAME", "")
+TV1_REQUIRE_TURNSTILE = _tv1_os.environ.get("TV1_REQUIRE_TURNSTILE", "0") == "1"
+TV1_PUBLIC_BASE_URL = _tv1_os.environ.get("TV1_PUBLIC_BASE_URL", "")
+TV1_VERIFICATION_EMAIL_READY = _tv1_os.environ.get("TV1_VERIFICATION_EMAIL_READY", "0") == "1"
+# END TV1 SECURITY HARDENING 2026

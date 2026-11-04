@@ -1,67 +1,98 @@
-"""DB-persistent IP and IP+username login throttling for the TV1 login endpoint.
+"""Account-wide throttling; NO global-IP lockout behind shared Azure proxies.
 
-For a student project, this provides restart-safe counters and demonstrates
-brute-force mitigation. SQLite is for local demos; use PostgreSQL with row-level
-locking and a trusted reverse proxy for multi-worker production deployment.
+A username is throttled regardless of the attacker IP. A targeted attacker can
+still lock an account: pair this with email-based recovery and edge-side bot
+mitigation. SQL row locks are effective on PostgreSQL/MySQL; SQLite is demo-only.
 """
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
-from django.utils.crypto import salted_hmac
 
-from audit.services import client_ip
+from .identity import identifier_hash
 from .models import LoginThrottle
 
 
-def _buckets(request, username):
-    ip = client_ip(request) or 'unknown'
-    normalized = username.strip().casefold()
-    configs = [
-        ('ip', ip, settings.TV1_IP_MAX_FAILURES),
-        ('identity_ip', f'{ip}:{normalized}', settings.TV1_IDENTITY_MAX_FAILURES),
-    ]
-    for kind, identifier, maximum in configs:
-        yield kind, salted_hmac('tv1.throttle', f'{kind}:{identifier}').hexdigest(), maximum
+def _account_key(username):
+    return identifier_hash("login_account", username)
+
+
+def _get_bucket(key_hash, kind, now):
+    return LoginThrottle.objects.select_for_update().get_or_create(
+        key_hash=key_hash,
+        defaults={"kind": kind, "window_started_at": now},
+    )[0]
+
+
+def _increment(key_hash, kind, threshold, minutes, cooldown_minutes):
+    now = timezone.now()
+    with transaction.atomic():
+        bucket = _get_bucket(key_hash, kind, now)
+        if bucket.window_started_at <= now - timedelta(minutes=minutes):
+            bucket.failures = 0
+            bucket.window_started_at = now
+            if not bucket.locked_until or bucket.locked_until <= now:
+                bucket.locked_until = None
+        bucket.failures += 1
+        if bucket.failures >= threshold:
+            until = now + timedelta(minutes=cooldown_minutes)
+            if bucket.locked_until is None or bucket.locked_until < until:
+                bucket.locked_until = until
+        bucket.save()
+        return bucket.locked_until is not None and bucket.locked_until > now
+
+
+def _is_locked(key_hash):
+    return LoginThrottle.objects.filter(
+        key_hash=key_hash, locked_until__gt=timezone.now()
+    ).exists()
 
 
 def is_rate_limited(request, username):
-    now = timezone.now()
-    keys = [key for _, key, _ in _buckets(request, username)]
-    return LoginThrottle.objects.filter(
-        key_hash__in=keys, locked_until__gt=now,
+    if not (username or "").strip():
+        return False
+    return _is_locked(_account_key(username))
+
+
+def is_existing_login_identity(username):
+    """Do not allocate a DB throttle row for arbitrary, unknown identifiers."""
+    if not (username or "").strip():
+        return False
+    return get_user_model().objects.filter(
+        username__iexact=username.strip(), is_active=True,
     ).exists()
 
 
 def register_failure(request, username):
-    now = timezone.now()
-    window = timedelta(minutes=settings.TV1_FAILURE_WINDOW_MINUTES)
-    cooldown = timedelta(minutes=settings.TV1_LOCKOUT_MINUTES)
-    hit_limit = False
-    for kind, key_hash, limit in _buckets(request, username):
-        with transaction.atomic():
-            bucket, _ = LoginThrottle.objects.select_for_update().get_or_create(
-                key_hash=key_hash,
-                defaults={'kind': kind, 'window_started_at': now},
-            )
-            # Expired windows reset; a still-live lock is not shortened.
-            if bucket.window_started_at <= now - window:
-                bucket.failures = 0
-                bucket.window_started_at = now
-                if bucket.locked_until is None or bucket.locked_until <= now:
-                    bucket.locked_until = None
-            bucket.failures += 1
-            if bucket.failures >= limit:
-                new_expiry = now + cooldown
-                if bucket.locked_until is None or bucket.locked_until < new_expiry:
-                    bucket.locked_until = new_expiry
-                hit_limit = True
-            bucket.save()
-    return hit_limit
+    if not is_existing_login_identity(username):
+        return False
+    return _increment(
+        _account_key(username), "account",
+        getattr(settings, "TV1_IDENTITY_MAX_FAILURES", 5),
+        getattr(settings, "TV1_FAILURE_WINDOW_MINUTES", 15),
+        getattr(settings, "TV1_LOCKOUT_MINUTES", 15),
+    )
 
 
 def clear_identity_failures(request, username):
-    # A successful login does NOT reset IP-wide spray protection.
-    keys = [key for kind, key, _ in _buckets(request, username) if kind == 'identity_ip']
-    LoginThrottle.objects.filter(key_hash__in=keys).delete()
+    if (username or "").strip():
+        LoginThrottle.objects.filter(key_hash=_account_key(username)).delete()
+
+
+def is_registration_limited(username, email):
+    # Independent, per-identifier counters; no shared-IP denial of service.
+    return any(
+        _is_locked(identifier_hash(f"registration_{kind}", value))
+        for kind, value in (("username", username), ("email", email))
+    )
+
+
+def register_registration_attempt(username, email):
+    threshold = getattr(settings, "TV1_REGISTRATION_MAX_ATTEMPTS", 3)
+    window = getattr(settings, "TV1_REGISTRATION_WINDOW_MINUTES", 30)
+    cooldown = getattr(settings, "TV1_REGISTRATION_LOCKOUT_MINUTES", 30)
+    for kind, value in (("username", username), ("email", email)):
+        _increment(identifier_hash(f"registration_{kind}", value),
+                   f"signup_{kind}", threshold, window, cooldown)
