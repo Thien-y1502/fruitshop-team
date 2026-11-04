@@ -84,7 +84,7 @@ class CartMySQLSettingsTests(SimpleTestCase):
             "shop.mysql.database.azure.com", "SHOP.MYSQL.DATABASE.AZURE.COM.",
             "shop.privatelink.mysql.database.azure.com", "production.internal", "test.example.com",
             "10.0.0.4", "192.0.2.1", "2001:db8::1", "localhost", "127.1", "2130706433",
-            "127.0.0.1.production.internal", "127.0.0.1:3306", " 127.0.0.1", "", "/tmp/mysql.sock",
+            "127.0.0.1.production.internal", "127.0.0.1:3306", " 127.0.0.1", "", "/tmp/mysql.sock",  # nosec B108 # Rejected DB_HOST test input; not used as a file path.
         ):
             with self.subTest(host=host):
                 self.reject({**self.env, "DB_HOST": host}, "numeric loopback")
