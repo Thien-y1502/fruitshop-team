@@ -239,3 +239,112 @@ a {
         padding: 35px 18px;
     }
 }
+
+/* TV4 - Account pages */
+
+.card {
+    width: 100%;
+    max-width: 470px;
+    margin: 0 auto;
+    padding: 28px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 8px 28px #12341e12;
+}
+
+.card.wide {
+    max-width: 900px;
+}
+
+.card h1 {
+    font-size: 26px;
+    margin: 0 0 10px;
+}
+
+.card h2 {
+    font-size: 20px;
+    margin: 22px 0 12px;
+}
+
+.card .sub,
+.card .muted {
+    color: #667085;
+}
+
+.card label {
+    display: block;
+    margin: 15px 0 6px;
+    font-weight: 650;
+}
+
+.card input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: white;
+    font: inherit;
+}
+
+.card input:focus {
+    outline: 3px solid #bbf7d0;
+    border-color: #15803d;
+}
+
+.card button,
+.card .button {
+    display: inline-block;
+    padding: 11px 17px;
+    border: 0;
+    border-radius: 8px;
+    background: #15803d;
+    color: white;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.card .full {
+    width: 100%;
+    margin-top: 18px;
+}
+
+.card .bottom {
+    margin-top: 22px;
+    text-align: center;
+}
+
+.card .helptext {
+    display: block;
+    margin-top: 5px;
+    font-size: 13px;
+    color: #667085;
+}
+
+.card .errorlist {
+    color: #b42318;
+    font-size: 13px;
+}
+
+.card .table-scroll {
+    overflow-x: auto;
+}
+
+.card table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.card th,
+.card td {
+    padding: 10px;
+    border-bottom: 1px solid #e5e7eb;
+    text-align: left;
+}
+
+@media (max-width: 700px) {
+    .card {
+        padding: 22px 16px;
+    }
+}

@@ -3,6 +3,8 @@ from pathlib import Path
 
 from .admin_security import admin_url_from_env, trusted_proxy_cidrs_from_env
 
+from core.security_headers import add_static_security_headers
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 INSTALLED_APPS = [
@@ -19,9 +21,15 @@ INSTALLED_APPS = [
     "audit",
 ]
 
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+
+    # TV4 - SR-16
+    "core.middleware.SecurityHeadersMiddleware",
+    "core.middleware.RequestLimitsMiddleware",
+
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -29,6 +37,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -65,6 +74,14 @@ SESSION_COOKIE_AGE = 1800
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Strict"
 AUTHENTICATION_BACKENDS = ["mfa.backends.StaffMFAAuthenticationBackend"]
+
+
+# TV4 - SR-18: Resource limits
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 500
+DATA_UPLOAD_MAX_NUMBER_FILES = 0
+
 
 # Shared by Django's admin creation/change/reset forms and createsuperuser.
 AUTH_PASSWORD_VALIDATORS = [
@@ -110,3 +127,10 @@ LOGIN_REDIRECT_URL = "accounts:dashboard"
 
 # TV4 - SR-03: Custom CSRF failure page
 CSRF_FAILURE_VIEW = "core.views.csrf_failure"
+
+# TV4 - SR-16: Static file security
+
+WHITENOISE_ADD_HEADERS_FUNCTION = add_static_security_headers
+
+# This project serves static assets from the same origin.
+WHITENOISE_ALLOW_ALL_ORIGINS = False

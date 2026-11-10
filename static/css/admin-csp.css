@@ -1,0 +1,6 @@
+
+/* TV4 - CSP compatibility for Django Admin */
+
+#changelist table thead th:first-child {
+    width: inherit;
+}

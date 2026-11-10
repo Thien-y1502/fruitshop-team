@@ -1,0 +1,105 @@
+
+import base64
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from django.test import SimpleTestCase
+
+
+class TV4ProductionSettingsTests(SimpleTestCase):
+
+    def load_production(self, **overrides):
+        env = os.environ.copy()
+
+        # Fake values exclusively for automated testing.
+        env.update({
+            "DJANGO_SETTINGS_MODULE":
+                "config.settings.production",
+            "DJANGO_SECRET_KEY": "s" * 60,
+            "DJANGO_ALLOWED_HOSTS": "shop.example.com",
+            "DJANGO_ADMIN_URL": "secureadmin123/",
+            "DB_HOST": "db.example.com",
+            "DB_NAME": "fruitshop",
+            "DB_USER": "fruitapp",
+            "DB_PASSWORD": "p" * 32,
+            "FIELD_ENCRYPTION_KEY":
+                base64.urlsafe_b64encode(b"x" * 32).decode(),
+        })
+
+        env.pop("DJANGO_CSRF_TRUSTED_ORIGINS", None)
+
+        for key, value in overrides.items():
+            if value is None:
+                env.pop(key, None)
+            else:
+                env[key] = value
+
+        root = Path(__file__).resolve().parents[1]
+
+        return subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "import config.settings.production",
+            ],
+            env=env,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+
+    def test_valid_production_configuration(self):
+        result = self.load_production()
+        self.assertEqual(
+            result.returncode, 0, result.stderr
+        )
+
+    def test_missing_allowed_hosts_rejected(self):
+        result = self.load_production(
+            DJANGO_ALLOWED_HOSTS=None
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "ImproperlyConfigured", result.stderr
+        )
+
+    def test_wildcard_allowed_hosts_rejected(self):
+        result = self.load_production(
+            DJANGO_ALLOWED_HOSTS="*"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "ImproperlyConfigured", result.stderr
+        )
+
+    def test_http_csrf_origin_rejected(self):
+        result = self.load_production(
+            DJANGO_CSRF_TRUSTED_ORIGINS=
+                "http://shop.example.com"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "ImproperlyConfigured", result.stderr
+        )
+
+    def test_short_secret_key_rejected(self):
+        result = self.load_production(
+            DJANGO_SECRET_KEY="short"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "ImproperlyConfigured", result.stderr
+        )
+
+    def test_missing_encryption_key_rejected(self):
+        result = self.load_production(
+            FIELD_ENCRYPTION_KEY=None
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "ImproperlyConfigured", result.stderr
+        )
