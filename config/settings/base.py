@@ -107,3 +107,6 @@ TV1_LOCKOUT_MINUTES = 15
 # Customer authentication routes
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "accounts:dashboard"
+
+# TV4 - SR-03: Custom CSRF failure page
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"

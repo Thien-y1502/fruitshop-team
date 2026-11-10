@@ -1,15 +1,69 @@
-{% load static %}<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Secure Fruit Shop</title>
-  <link rel="stylesheet" href="{% static 'css/site.css' %}">
-</head>
-<body>
-  <main>
-    <h1>Secure Fruit Shop</h1>
-    <p>Website đang được nhóm xây dựng. Phiên bản: <code>{{ version }}</code></p>
-  </main>
-</body>
-</html>
+
+{% extends "base.html" %}
+
+{% block title %}Trang chủ | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <p class="hero-label">CỬA HÀNG TRÁI CÂY TRỰC TUYẾN</p>
+
+    <h1>Chào mừng đến với Secure Fruit Shop</h1>
+
+    <p class="hero-description">
+        Khám phá và mua sắm trái cây tươi.
+        Hệ thống được xây dựng với các cơ chế bảo mật
+        nhằm bảo vệ tài khoản và giao dịch của khách hàng.
+    </p>
+
+    <div class="hero-actions">
+        {% if request.user.is_authenticated %}
+            <a href="{% url 'accounts:dashboard' %}"
+               class="primary-button">
+                Tài khoản của tôi
+            </a>
+        {% else %}
+            <a href="{% url 'accounts:register' %}"
+               class="primary-button">
+                Đăng ký ngay
+            </a>
+
+            <a href="{% url 'accounts:login' %}"
+               class="secondary-button">
+                Đăng nhập
+            </a>
+        {% endif %}
+    </div>
+</section>
+
+<section class="features" aria-label="Chức năng cửa hàng">
+    <article class="feature-card">
+        <h2>Sản phẩm trái cây</h2>
+        <p>
+            Khám phá danh mục sản phẩm, tìm kiếm và
+            lựa chọn trái cây theo nhu cầu.
+        </p>
+        <p class="feature-status">Đang hoàn thiện</p>
+    </article>
+
+    <article class="feature-card">
+        <h2>Giỏ hàng</h2>
+        <p>
+            Quản lý sản phẩm đã chọn và theo dõi
+            số lượng trước khi đặt hàng.
+        </p>
+        <p class="feature-status">Đang tích hợp</p>
+    </article>
+
+    <article class="feature-card">
+        <h2>Bảo mật tài khoản</h2>
+        <p>
+            Hỗ trợ xác thực và kiểm soát
+            truy cập để bảo vệ người dùng.
+        </p>
+    </article>
+</section>
+
+<p class="version-info">
+    Phiên bản hệ thống: <code>{{ version }}</code>
+</p>
+{% endblock %}

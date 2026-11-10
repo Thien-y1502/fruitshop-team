@@ -10,3 +10,11 @@ def home(request):
 
 def health(request):
     return JsonResponse({"status": "ok"})
+
+
+def csrf_failure(request, reason=""):
+    return render(
+        request,
+        "csrf_failure.html",
+        status=403,
+    )

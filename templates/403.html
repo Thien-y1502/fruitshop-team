@@ -1,0 +1,17 @@
+
+{% extends "base.html" %}
+
+{% block title %}403 - Truy cập bị từ chối{% endblock %}
+
+{% block content %}
+<section class="error-page">
+    <p class="error-code">403</p>
+    <h1>Truy cập bị từ chối</h1>
+    <p>
+        Bạn không có quyền thực hiện yêu cầu này.
+    </p>
+    <a href="{% url 'home' %}" class="primary-button">
+        Về trang chủ
+    </a>
+</section>
+{% endblock %}
