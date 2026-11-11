@@ -1,5 +1,7 @@
 # TV2 – Hướng dẫn chạy, kiểm tra và bàn giao
 
+**Cập nhật 02/11/2026:** sửa bốn vấn đề review về đăng ký TOTP, bộ đếm sau proxy, khóa tài khoản bằng mật khẩu sai và thiếu ngữ cảnh audit. Đăng ký nay cần mã cấp riêng bằng `authorize_admin_mfa`; xem [bàn giao bản sửa](review-tv2/SUA_BAO_MAT_20261102.md) để migrate và cấu hình proxy trước khi triển khai.
+
 **Cập nhật 23/10/2026:** đã sửa 5 lỗi được phát hiện khi review. Bộ test local hiện có 120 bài đều đạt, 6 probe độc lập đều đạt; log MFA đã xuất INFO ra console, đổi mật khẩu có audit và yêu cầu MFA lại, chính sách mật khẩu dùng chung 12–128 ký tự, role đơn có quyền xem dòng đơn, production từ chối SECRET_KEY dưới 50 ký tự. Xem [bản bàn giao sau sửa lỗi](review-tv2/BAN_GIAO_SAU_SUA_LOI.md) và [kết quả lệnh](minh-chung/TV2_sau_sua_loi_20261023.txt). Các phần TV1/TV3/MySQL/Azure vẫn cần nghiệm thu tích hợp.
 
 ## 1. Phạm vi đã làm
@@ -10,8 +12,8 @@ TV2 phụ trách FR-07, SR-11 → SR-14, DR-07, QA-07, DL-02 và test của ph�
 |---|---|
 | TOTP RFC 6238 | Đủ 18 vector SHA1/SHA256/SHA512; đăng nhập dùng SHA1, 6 số, 30 giây, lệch ±1 bước |
 | Thiết bị | Khóa Fernet qua TV5; chống phát lại bằng cập nhật có điều kiện trong CSDL |
-| Đăng nhập quản trị | Mật khẩu + TOTP; 5 lần sai/15 phút/tài khoản; thêm giới hạn 40 yêu cầu/15 phút/IP |
-| Đăng ký thiết bị | Mặc định tắt; cần mật khẩu staff; bí mật tạm cũng mã hóa; hết hạn 10 phút; xác nhận mã mới đăng nhập |
+| Đăng nhập quản trị | Mật khẩu + TOTP; 5 lần sai/15 phút/IP+tên, 40 lần sai/15 phút/IP; thêm 5 lần thử TOTP/tài khoản sau khi đúng mật khẩu; hoàn lại lượt thành công |
+| Đăng ký thiết bị | Mặc định tắt; cần mật khẩu staff và mã cấp riêng từ CLI; mã dùng một lần, hạn 10 phút; xác nhận TOTP mới đăng nhập |
 | Phiên quản trị | Kiểm tra MFA ở admin site, kể cả superuser; ràng buộc người dùng, thiết bị, mật khẩu; tối đa 30 phút |
 | Form khách | Backend từ chối mật khẩu staff ngoài luồng MFA; có thêm `CustomerAuthenticationForm` để TV1 sử dụng |
 | Quyền người dùng | Staff chỉ bật/tắt khách theo quyền được cấp; không sửa staff, quyền, mật khẩu khách; không xóa tài khoản, kể cả superuser |
@@ -73,7 +75,7 @@ $env:TOTP_ENROLLMENT_ENABLED = "1"
 Chọn tên đăng nhập ASCII không dấu, ví dụ `quantri`, và mật khẩu riêng ít nhất 12 ký tự. Trong `createsuperuser`, email có thể để trống. Đường dẫn trên chỉ là ví dụ local; production đặt giá trị riêng trong biến môi trường. Django không tự đọc `.env` trong repo này.
 
 1. Mở `http://127.0.0.1:8000/quan-tri-noi-bo/login/`.
-2. Chọn **Thiết lập thiết bị TOTP lần đầu**. Nhập tài khoản và mật khẩu vừa tạo.
+2. Người vận hành lấy ID tài khoản vừa tạo, chạy `python manage.py authorize_admin_mfa <user_id>` trong terminal riêng. Chỉ chuyển mã được in ra cho chủ tài khoản sau khi xác minh danh tính. Chọn **Thiết lập thiết bị TOTP lần đầu**; nhập tài khoản, mật khẩu và mã cấp phép này trong vòng 10 phút.
 3. Mở Google hoặc Microsoft Authenticator, chọn thêm tài khoản bằng **khóa thiết lập thủ công**, loại dựa trên thời gian. Nhập khóa được trang hiển thị. SHA1, 6 số, 30 giây.
 4. Nhập mã 6 số hiện tại và bấm **Xác nhận thiết bị và vào quản trị**. Đúng khi vào trang quản trị ngay.
 5. Dừng server bằng `Ctrl+C`, tắt đăng ký thiết bị rồi chạy lại:
@@ -98,7 +100,9 @@ Biến môi trường được đọc khi khởi động; đổi biến trong c�
 | Ẩn danh | Mở trang quản trị trong cửa sổ riêng tư | Chuyển tới form có trường TOTP |
 | Đăng ký đã tắt | Mở `/quan-tri-noi-bo/mfa/enroll/` khi cờ bằng `0` | HTTP 404 |
 | Thiết bị đã có | Bật cờ, thử bắt đầu thiết lập lại cùng tài khoản | Bị từ chối, không thay khóa cũ |
-| Hết hạn thiết lập | Bắt đầu đăng ký với staff chưa có thiết bị, đợi hơn 10 phút rồi gửi mã | Phải xác thực mật khẩu và thiết lập lại |
+| Hết hạn thiết lập | Bắt đầu đăng ký với staff chưa có thiết bị, đợi hơn 10 phút rồi gửi mã | Phải xin mã cấp phép mới, xác thực mật khẩu và thiết lập lại |
+| Biết mật khẩu nhưng thiếu mã cấp phép | Bật cờ, nhập mật khẩu đúng của staff/superuser chưa có TOTP | Không được xem khóa TOTP, không có phiên quản trị |
+| Khóa bằng tên đăng nhập | Sai mật khẩu 5 lần từ IP A, sau đó đăng nhập đúng từ IP B | IP A bị chặn với tên đó; IP B vẫn vào được |
 | Không xóa tài khoản | Vào trang sửa user bằng superuser | Không có nút xóa; gửi POST tới URL delete cũng bị chặn (test tự động) |
 | Staff không leo quyền | Làm theo mục 5 | Không có trường quyền; không xem/sửa user staff khác; POST giả bị chặn/loại bỏ |
 | Thiếu CSRF | Test `AdminLoginTests.test_post_without_csrf_rejected` và `EnrollmentTests.test_enrollment_requires_csrf` | HTTP 403 |
@@ -115,7 +119,7 @@ Từ admin bằng superuser, tạo một tài khoản thường. Lấy ID trong 
 .\.venv\Scripts\python.exe manage.py set_staff_role 2 support
 ```
 
-Lệnh này thay các nhóm/quyền trực tiếp của tài khoản bằng vai trò đã chọn, và bật `is_staff`; không chấp nhận tài khoản superuser. `support` chỉ có `auth.view_user` và `auth.change_user`. Bật cờ thiết lập, restart và đăng ký TOTP cho staff mới, rồi tắt cờ và restart như mục 3.
+Lệnh này thay các nhóm/quyền trực tiếp của tài khoản bằng vai trò đã chọn, và bật `is_staff`; không chấp nhận tài khoản superuser. `support` chỉ có `auth.view_user` và `auth.change_user`. Chạy `python manage.py authorize_admin_mfa 2` để cấp mã đăng ký riêng; bật cờ, restart và đăng ký TOTP cho staff mới, rồi tắt cờ và restart như mục 3.
 
 Đăng nhập bằng staff hỗ trợ. Đúng khi chỉ thấy khách hàng, chỉ sửa được **Trạng thái tài khoản**, không tạo/xóa tài khoản, không đổi mật khẩu khách, không sửa mình hoặc staff khác. Tài khoản không được cấp quyền không tự thấy menu Người dùng dù đã qua MFA.
 
@@ -129,7 +133,7 @@ Chỉ người vận hành có quyền chạy management command mới thực hi
 .\.venv\Scripts\python.exe manage.py revoke_admin_mfa 2
 ```
 
-Đúng khi thiết bị của user ID `2` bị thu hồi và các phiên MFA cũ bị chặn ngay ở yêu cầu tiếp theo. Sau đó bật cờ thiết lập trong thời gian ngắn, restart, xác thực lại mật khẩu + thiết bị mới, tắt cờ và restart. Thu hồi không xóa tài khoản và không xóa giới hạn đăng nhập đang còn hiệu lực.
+Đúng khi thiết bị của user ID `2` bị thu hồi và các phiên MFA cũ bị chặn ngay ở yêu cầu tiếp theo. Xác minh danh tính chủ tài khoản, cấp mã mới bằng `python manage.py authorize_admin_mfa 2`, bật cờ trong thời gian ngắn, restart rồi đăng ký thiết bị mới bằng mật khẩu + mã cấp phép + TOTP. Cuối cùng tắt cờ và restart. Thu hồi không xóa tài khoản và không xóa giới hạn đăng nhập đang còn hiệu lực.
 
 Lên lịch hằng ngày theo phần vận hành của TV1/TV4:
 
@@ -149,7 +153,7 @@ Lệnh cleanup chỉ xóa bộ đếm **đã hết hạn**, không mở khóa s�
 
 Ở bản nhận ban đầu, report trả `PENDING` cho bốn app còn thiếu. `--strict` trả mã lỗi đến khi phụ thuộc có mặt; đây là báo cáo tình trạng tích hợp, tách với test TV2.
 
-**TV1:** giữ `mfa.backends.StaffMFAAuthenticationBackend` làm backend xác thực mật khẩu, sử dụng `mfa.forms.CustomerAuthenticationForm` tại form khách. Cung cấp app `audit` và hàm `audit.services.record_event(actor, event_type, object_type, object_id)`. Nếu API đặt chỗ khác, chỉnh duy nhất `mfa/events.py` theo API thực tế. `audit` cần nằm trong `INSTALLED_APPS`; các sự kiện TV2 không chứa username, IP rõ, mật khẩu hoặc mã OTP. Không bọc `ImportError` để bỏ qua lỗi audit khi app đã được cài.
+**TV1:** giữ `mfa.backends.StaffMFAAuthenticationBackend` làm backend xác thực mật khẩu, sử dụng `mfa.forms.CustomerAuthenticationForm` tại form khách. TV2 gọi API đã tích hợp `audit.services.record_event(request, event, actor=..., username=..., object_type=..., object_id=...)`. Audit ghi tên đã nhập, IP được kiểm chứng và User-Agent, không ghi mật khẩu, OTP, khóa TOTP hoặc mã cấp phép. `audit.services.client_ip` dùng chung bộ phân giải IP trong `core/request_ip.py`; TV1 cũng hưởng cấu hình proxy này. Quyền xem log phải giới hạn cho người vận hành được phép.
 
 **TV3:** thêm app `catalog`, `orders` vào `INSTALLED_APPS`, migrate và cung cấp:
 
@@ -164,6 +168,8 @@ Lệnh cleanup chỉ xóa bộ đếm **đã hết hạn**, không mở khóa s�
 Adapter tự đăng ký vào admin site an toàn khi các app này có mặt; nếu field/service khác tên, chỉnh adapter cùng TV3. Service TV3 chịu trách nhiệm quyền staff, khóa hàng, `pending → confirmed → shipped → completed`, idempotency và audit. Admin không gán trực tiếp `status`, không cho sửa giá/chủ đơn/dòng đơn hoặc xóa/tạo đơn. TV2 không cung cấp service giả để thay logic kho/đặt hàng của TV3. Sau khi ghép, chạy lại kiểm tra Django và kiểm tra thủ công trạng thái với dữ liệu thật.
 
 **TV4:** giữ `SecureAdminConfig`, MFA backend và cổng `SecureAdminSite`; bổ sung các settings SR-15 → SR-18 còn lại theo phần phân công. Production hiện đã đặt Secure/HttpOnly/SameSite=Strict cho session và tên `__Host-sessionid`; bộ test TV2 không chứng minh HTTPS/header thực tế trên Azure.
+
+**TV4/TV5 — proxy:** đặt `DJANGO_TRUSTED_PROXY_CIDRS` bằng IP/CIDR thực tế của ingress đã kiểm chứng. Chỉ peer thuộc danh sách này mới được dùng `X-Forwarded-For`, đọc từ phải sang trái đến hop không tin cậy đầu tiên. Để trống nghĩa là chỉ dùng `REMOTE_ADDR`, phù hợp chạy trực tiếp; không phải cấu hình hoàn tất cho staging sau proxy. Chi tiết và giới hạn ở bản bàn giao 02/11/2026.
 
 **TV5 / DR-07:** trên môi trường đã cấu hình MySQL, chạy bằng **tài khoản ứng dụng**:
 

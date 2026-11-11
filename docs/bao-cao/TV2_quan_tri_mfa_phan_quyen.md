@@ -14,9 +14,9 @@ Mỗi tài khoản có tối đa một `TOTPDevice`. Model lưu `encrypted_secre
 
 Sai khóa giải mã hoặc ciphertext bị sửa được coi là xác thực thất bại, không cho người dùng bỏ qua bước MFA. Mã đúng đã dùng để xác nhận thiết bị cũng bị tiêu thụ; người dùng phải chờ mã mới nếu đăng xuất và đăng nhập lại ngay.
 
-Bộ đếm theo tài khoản giới hạn 5 lần sai trong 15 phút. Các lần đang kiểm tra được tính trước bằng cập nhật có điều kiện để hạn chế yêu cầu đồng thời vượt ngưỡng; xác thực thành công xóa lỗi tài khoản, xác thực đúng mật khẩu ở bước thiết lập chỉ hoàn lại lượt vừa giữ và không xóa lỗi cũ. Có thêm giới hạn 40 yêu cầu/15 phút/IP để hạn chế dò luân phiên tên. Khóa bộ đếm là HMAC, không lưu username hay IP rõ. Không tin header IP tùy ý của client. Thông báo lỗi giống nhau cho tên sai, mật khẩu sai, mã sai và tài khoản bị khóa.
+Bộ đếm giới hạn 5 lần sai/IP+tên và 40 lần sai/IP trong 15 phút. Sau khi mật khẩu đúng, có thêm giới hạn 5 lượt TOTP/tài khoản trên mọi IP để chống dò mã phân tán. Các lần đang kiểm tra được giữ chỗ bằng cập nhật có điều kiện; xác thực thành công hoàn lại đúng lượt vừa giữ trên mọi bộ đếm, không xóa lỗi trước đó. Thất bại khi giữ nhiều bộ đếm được rollback cùng transaction. Khóa bộ đếm là HMAC. IP được phân giải qua `core/request_ip.py`, chỉ chấp nhận XFF khi peer thuộc `DJANGO_TRUSTED_PROXY_CIDRS`, đọc từ phải sang trái. Thông báo lỗi giống nhau cho tên sai, mật khẩu sai, mã sai và tài khoản bị khóa.
 
-Thiết lập thiết bị mặc định bị tắt bởi `TOTP_ENROLLMENT_ENABLED=0`. Khi vận hành bật cờ, staff phải nhập mật khẩu để nhận khóa tạm. Khóa tạm được mã hóa trong session phía server, hết hạn sau 10 phút, ràng buộc hash xác thực mật khẩu. Việc xác nhận thiết bị kiểm tra lại tài khoản trong transaction và không ghi đè thiết bị đang có. Mất thiết bị phải được người vận hành thu hồi bằng command, sau đó mới thiết lập lại.
+Thiết lập thiết bị mặc định bị tắt bởi `TOTP_ENROLLMENT_ENABLED=0`. Khi mở đăng ký, staff phải nhập mật khẩu và mã cấp riêng từ `authorize_admin_mfa <user_id>`. Người vận hành xác minh danh tính trước khi cấp mã; mã ngẫu nhiên 256 bit được băm trong `TOTPEnrollmentGrant`, gắn tài khoản/hash mật khẩu, hạn 10 phút và bị xóa khi tạo thiết bị thành công. Khóa TOTP tạm được mã hóa trong session phía server. Xác nhận kiểm tra lại tài khoản và grant trong transaction, không ghi đè thiết bị đang có. Cấp lại mã vô hiệu phiên đăng ký cũ; mất thiết bị cần thu hồi bằng command rồi cấp mã đăng ký mới.
 
 ## 3. Phiên và đường dẫn quản trị – SR-12, SR-14
 
@@ -39,6 +39,8 @@ Chính sách TV5 cấp quyền DML theo từng bảng, không cấp GRANT OPTION
 Test TV2 xác nhận bảng MFA không nhận quyền cấm từ chính sách. **Chưa có bằng chứng SHOW GRANTS trên MySQL/Azure trong workspace này**. Khi ghép báo cáo, TV5 bổ sung ảnh lệnh chạy bằng đúng tài khoản ứng dụng; không dùng dry-run hay báo cáo SQLite làm bằng chứng quyền CSDL đã được áp dụng.
 
 ## 6. Kiểm thử và minh chứng
+
+Cập nhật review 02/11/2026: bổ sung kiểm thử đăng ký bằng mã cấp riêng, hoàn lượt đăng nhập đúng, cách ly client sau proxy, chống khóa tài khoản bằng mật khẩu sai và thông tin audit. Audit TV1 hiện đã tích hợp: nhận request, tên nhập, IP kiểm chứng và User-Agent; log không chứa bí mật xác thực. Xem [bản sửa và hướng dẫn triển khai](../review-tv2/SUA_BAO_MAT_20261102.md), [kết quả local](../minh-chung/TV2_sua_bao_mat_20261102.txt). Kết quả lịch sử dưới đây thuộc lần review trước.
 
 Cập nhật sau review 23/10/2026: 120 test thường (103 TV2) và 6 probe độc lập đều đạt local. Đã bổ sung 13 test hồi quy cho log INFO thực tế, audit tự đổi mật khẩu, từ chối mật khẩu ngoài 12–128 ở tạo/đổi/reset, đăng nhập với mật khẩu 128 ký tự, quyền xem nhưng không sửa dòng đơn và kiểm tra SECRET_KEY production. Kết quả mới nhất: `docs/minh-chung/TV2_sau_sua_loi_20261023.txt`; chi tiết thay đổi ngoài vùng TV2 được ghi trong `docs/review-tv2/BAN_GIAO_SAU_SUA_LOI.md` để thành viên sở hữu review.
 

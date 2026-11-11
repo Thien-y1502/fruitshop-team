@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core import signing
+from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -21,26 +22,44 @@ def bucket_key(value):
     return hmac.new(settings.SECRET_KEY.encode(), ("admin-mfa:" + value).encode(), hashlib.sha256).hexdigest()
 
 
-def reserve_attempts(username, remote_addr):
-    """Atomic conditional increments also work when select_for_update is unavailable (SQLite)."""
+def _reserve_buckets(buckets):
+    """Reserve in-flight checks; failed checks retain their slot until expiry."""
     now = timezone.now()
-    keys = [(bucket_key("account:" + username.casefold()), 5), (bucket_key("ip:" + remote_addr), 40)]
-    for key, limit in keys:
-        AuthenticationAttempt.objects.get_or_create(key=key, defaults={"window_started": now})
-        AuthenticationAttempt.objects.filter(key=key, window_started__lte=now - WINDOW).update(
-            attempts=0, window_started=now)
-        if not AuthenticationAttempt.objects.filter(key=key, attempts__lt=limit).update(attempts=F("attempts") + 1):
-            return None
-    return keys[0][0]
+    reservations = []
+    with transaction.atomic():
+        for name, limit in buckets:
+            key = bucket_key(name)
+            AuthenticationAttempt.objects.get_or_create(key=key, defaults={"window_started": now})
+            AuthenticationAttempt.objects.filter(key=key, window_started__lte=now - WINDOW).update(
+                attempts=0, window_started=now)
+            if not AuthenticationAttempt.objects.filter(key=key, attempts__lt=limit).update(attempts=F("attempts") + 1):
+                transaction.set_rollback(True)
+                return None
+            window = AuthenticationAttempt.objects.values_list("window_started", flat=True).get(key=key)
+            reservations.append((key, window))
+    return tuple(reservations)
 
 
-def clear_failures(key):
-    AuthenticationAttempt.objects.filter(key=key).update(attempts=0)
+def reserve_attempts(username, remote_addr):
+    if not remote_addr:
+        return None
+    return _reserve_buckets([
+        ("ip:" + remote_addr, 40),
+        ("identity-ip:" + remote_addr + ":" + username.strip().casefold(), 5),
+    ])
 
 
-def release_attempt(key):
-    """A correct first factor is not a failure and must not erase earlier failures."""
-    AuthenticationAttempt.objects.filter(key=key, attempts__gt=0).update(attempts=F("attempts") - 1)
+def reserve_totp_attempt(user):
+    # Only call after verifying the password (or a password-bound enrollment).
+    # This still limits distributed guesses of the six-digit second factor.
+    return _reserve_buckets([("totp-user:" + str(user.pk), 5)])
+
+
+def release_attempt(reservations):
+    """Refund only this request, including its IP slot; preserve prior failures."""
+    for key, window in reservations or ():
+        AuthenticationAttempt.objects.filter(key=key, window_started=window, attempts__gt=0).update(
+            attempts=F("attempts") - 1)
 
 
 def consume_code(device, code, timestamp=None):

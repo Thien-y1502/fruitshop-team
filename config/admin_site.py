@@ -54,5 +54,5 @@ class SecureAdminSite(AdminSite):
         if request.method == "POST":
             from mfa.events import record_event
 
-            record_event(actor, "mfa_logout")
+            record_event(actor, "mfa_logout", request=request)
         return response

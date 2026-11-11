@@ -1,0 +1,87 @@
+TV2 security review validation - 2026-11-02 (Asia/Saigon)
+3.12.9 (tags/v3.12.9:fdb8142, Feb  4 2025, 15:27:58) [MSC v.1942 64 bit (AMD64)]
+Database: isolated SQLite test database; Azure/MySQL/CI not exercised.
+
+Additional production settings check using deploy/staging.env.example:
+$ python manage.py check --settings=config.settings.production
+Exit code: 1
+Environment limitation: ModuleNotFoundError: No module named 'MySQLdb'.
+django.core.exceptions.ImproperlyConfigured: Error loading MySQLdb module. Did you install mysqlclient?
+Production check requires the full requirements in CI/deployment; no MySQL connection was made.
+
+Local database update:
+$ python manage.py migrate --settings=config.settings.dev
+Applying accounts.0001_initial... OK
+Applying audit.0001_initial... OK
+Applying audit.0002_auditevent_object_id_auditevent_object_type_and_more... OK
+Applying mfa.0002_totpenrollmentgrant... OK
+Exit code: 0
+
+$ python manage.py check
+System check identified no issues (0 silenced).
+
+Exit code: 0
+
+$ python manage.py makemigrations --check --dry-run
+No changes detected
+
+Exit code: 0
+
+$ python manage.py test
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1 context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.2", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.3", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.4", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.5", "user_agent": ""}
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.20", "user_agent": ""}
+.INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_failed actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_blocked actor_id=None object_type=TOTPDevice object_id=None context={"username": "staff", "ip_address": "192.0.2.1", "user_agent": ""}
+INFO security.mfa event=mfa_login_success actor_id=1 object_type=TOTPDevice object_id=1 context={"username": "staff", "ip_address": "192.0.2.2", "user_agent": ""}
+.................................INFO security.mfa event=mfa_logging_regression actor_id=None object_type=TOTPDevice object_id=None context={"username": "", "ip_address": null, "user_agent": ""}
+...........
+----------------------------------------------------------------------
+Ran 168 tests in 28.755s
+
+OK
+Destroying test database for alias 'default'...
+
+Found 168 test(s).
+System check identified no issues (0 silenced).
+Exit code: 0
+
+$ python -m bandit -r mfa config core audit -x mfa/tests.py,mfa/tests_regressions.py,mfa/tests_security_review.py,core/tests.py,audit/tests.py -ll
+[main]	INFO	profile include tests: None
+[main]	INFO	profile exclude tests: None
+[main]	INFO	cli include tests: None
+[main]	INFO	cli exclude tests: None
+[main]	INFO	running on Python 3.12.9
+Run started:2026-11-02 14:46:30.319865+00:00
+
+Test results:
+	No issues identified.
+
+Code scanned:
+	Total lines of code: 1151
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 1
+		Medium: 0
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 0
+		Medium: 1
+		High: 0
+Files skipped (0):
+
+Exit code: 0

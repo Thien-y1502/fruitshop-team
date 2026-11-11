@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from .admin_security import admin_url_from_env
+from .admin_security import admin_url_from_env, trusted_proxy_cidrs_from_env
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
@@ -15,6 +15,8 @@ INSTALLED_APPS = [
     "core",
     "dbsec",
     "mfa.apps.MFAConfig",
+    "accounts",
+    "audit",
 ]
 
 MIDDLEWARE = [
@@ -58,6 +60,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 ADMIN_URL = admin_url_from_env()
 TOTP_ENROLLMENT_ENABLED = os.environ.get("TOTP_ENROLLMENT_ENABLED", "0") == "1"
+TRUSTED_PROXY_CIDRS = trusted_proxy_cidrs_from_env()
 SESSION_COOKIE_AGE = 1800
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Strict"
@@ -86,3 +89,21 @@ LOGGING = {
         "security.mfa": {"handlers": ["security_console"], "level": "INFO", "propagate": False},
     },
 }
+
+# TV1 - Authentication and Brute Force Protection
+
+# Maximum failed attempts per IP and username
+TV1_IDENTITY_MAX_FAILURES = 5
+
+# Maximum failed attempts across usernames from one IP
+TV1_IP_MAX_FAILURES = 20
+
+# Time window for counting failed attempts (minutes)
+TV1_FAILURE_WINDOW_MINUTES = 15
+
+# Temporary lockout duration (minutes)
+TV1_LOCKOUT_MINUTES = 15
+
+# Customer authentication routes
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "accounts:dashboard"

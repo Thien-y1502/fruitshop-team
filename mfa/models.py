@@ -26,3 +26,11 @@ class AuthenticationAttempt(models.Model):
     class Meta:
         verbose_name = "Bộ đếm xác thực"
         verbose_name_plural = "Bộ đếm xác thực"
+
+
+class TOTPEnrollmentGrant(models.Model):
+    """An operator-issued, expiring, single-use permission to enroll a device."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    token_digest = models.CharField(max_length=64)
+    auth_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
