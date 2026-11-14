@@ -13,4 +13,6 @@ urlpatterns = [
 
     # TV2 - Secure administration
     path(settings.ADMIN_URL, admin.site.urls),
+
+    path("robots.txt", views.robots_txt, name="robots_txt"),
 ]

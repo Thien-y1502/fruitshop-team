@@ -1,0 +1,18 @@
+
+{% extends "base.html" %}
+
+{% block title %}Yêu cầu không hợp lệ{% endblock %}
+
+{% block content %}
+<section class="error-page">
+    <p class="error-code">403</p>
+    <h1>Không thể xác minh yêu cầu</h1>
+    <p>
+        Yêu cầu không vượt qua bước kiểm tra bảo mật.
+        Vui lòng tải lại trang và thử lại.
+    </p>
+    <a href="{% url 'home' %}" class="primary-button">
+        Về trang chủ
+    </a>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+
+{% extends "base.html" %}
+
+{% block title %}400 - Yêu cầu không hợp lệ{% endblock %}
+
+{% block content %}
+<section class="error-page">
+    <p class="error-code">400</p>
+    <h1>Yêu cầu không hợp lệ</h1>
+    <p>
+        Hệ thống không thể xử lý yêu cầu của bạn.
+    </p>
+    <a href="{% url 'home' %}" class="primary-button">
+        Về trang chủ
+    </a>
+</section>
+{% endblock %}

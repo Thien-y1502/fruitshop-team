@@ -1,0 +1,18 @@
+
+{% extends "base.html" %}
+
+{% block title %}404 - Không tìm thấy trang{% endblock %}
+
+{% block content %}
+<section class="error-page">
+    <p class="error-code">404</p>
+    <h1>Không tìm thấy trang</h1>
+    <p>
+        Trang bạn yêu cầu không tồn tại
+        hoặc đã được di chuyển.
+    </p>
+    <a href="{% url 'home' %}" class="primary-button">
+        Về trang chủ
+    </a>
+</section>
+{% endblock %}

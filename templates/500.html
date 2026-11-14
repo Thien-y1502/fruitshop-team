@@ -1,0 +1,18 @@
+
+{% extends "base.html" %}
+
+{% block title %}500 - Lỗi hệ thống{% endblock %}
+
+{% block content %}
+<section class="error-page">
+    <p class="error-code">500</p>
+    <h1>Đã xảy ra lỗi hệ thống</h1>
+    <p>
+        Hệ thống tạm thời không thể xử lý yêu cầu.
+        Vui lòng thử lại sau.
+    </p>
+    <a href="{% url 'home' %}" class="primary-button">
+        Về trang chủ
+    </a>
+</section>
+{% endblock %}
