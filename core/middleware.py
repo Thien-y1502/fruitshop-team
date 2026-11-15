@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.http import HttpResponse
 
 from .security_headers import (
     CSP_POLICY,
@@ -12,7 +13,7 @@ from django.core.exceptions import (
     TooManyFilesSent,
 )
 
-from django.http import HttpResponse
+from django.shortcuts import render
 
 class SecurityHeadersMiddleware:
     def __init__(self, get_response):
@@ -52,6 +53,19 @@ class RequestLimitsMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
+    @staticmethod
+    def _error_response(request, status, title, description):
+        return render(
+            request,
+            "request_limit_error.html",
+            {
+                "error_code": status,
+                "title": title,
+                "description": description,
+            },
+            status=status,
+        )
+
     def __call__(self, request):
         raw_length = request.META.get("CONTENT_LENGTH")
 
@@ -59,21 +73,27 @@ class RequestLimitsMiddleware:
             try:
                 length = int(raw_length)
             except (ValueError, TypeError):
-                return HttpResponse(
-                    "Content-Length khong hop le",
-                    status=400,
+                return self._error_response(
+                    request,
+                    400,
+                    "Yêu cầu không hợp lệ",
+                    "Content-Length không hợp lệ.",
                 )
 
             if length < 0:
-                return HttpResponse(
-                    "Content-Length khong hop le",
-                    status=400,
+                return self._error_response(
+                    request,
+                    400,
+                    "Yêu cầu không hợp lệ",
+                    "Content-Length không hợp lệ.",
                 )
 
             if length > self.MAX_BODY_BYTES:
-                return HttpResponse(
-                    "Yeu cau vuot gioi han cho phep",
-                    status=413,
+                return self._error_response(
+                    request,
+                    413,
+                    "Dữ liệu gửi lên quá lớn",
+                    "Yêu cầu vượt giới hạn cho phép.",
                 )
 
         try:
@@ -90,21 +110,27 @@ class RequestLimitsMiddleware:
                 _ = request.POST
 
         except RequestDataTooBig:
-            return HttpResponse(
-                "Yeu cau vuot gioi han cho phep",
-                status=413,
+            return self._error_response(
+                request,
+                413,
+                "Dữ liệu gửi lên quá lớn",
+                "Yêu cầu vượt giới hạn cho phép.",
             )
 
         except TooManyFieldsSent:
-            return HttpResponse(
-                "Qua nhieu truong du lieu",
-                status=400,
+            return self._error_response(
+                request,
+                400,
+                "Yêu cầu không hợp lệ",
+                "Yêu cầu chứa quá nhiều trường dữ liệu.",
             )
 
         except TooManyFilesSent:
-            return HttpResponse(
-                "Khong ho tro tai tep len",
-                status=415,
+            return self._error_response(
+                request,
+                415,
+                "Không hỗ trợ tải tệp",
+                "Hệ thống không hỗ trợ tải tệp lên.",
             )
 
         return self.get_response(request)

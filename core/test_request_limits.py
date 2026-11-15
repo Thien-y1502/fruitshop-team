@@ -70,3 +70,53 @@ class TV4RequestLimitsTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 415)
+
+    def test_oversized_body_has_html_error_page(self):
+        response = self.client.post(
+            "/",
+            data=b"x" * (262144 + 1),
+            content_type="application/octet-stream",
+        )
+
+        self.assertEqual(response.status_code, 413)
+
+        self.assertTrue(
+            response["Content-Type"].startswith("text/html")
+        )
+
+        self.assertContains(
+            response,
+            "Yêu cầu vượt giới hạn cho phép.",
+            status_code=413,
+        )
+
+        self.assertContains(
+            response,
+            "Về trang chủ",
+            status_code=413,
+        )
+
+        self.assertIn(
+            "Content-Security-Policy",
+            response,
+        )
+
+    def test_file_upload_has_html_error_page(self):
+        upload = SimpleUploadedFile(
+            "test.txt",
+            b"test content",
+            content_type="text/plain",
+        )
+
+        response = self.client.post(
+            "/",
+            {"file": upload},
+        )
+
+        self.assertEqual(response.status_code, 415)
+
+        self.assertContains(
+            response,
+            "Hệ thống không hỗ trợ tải tệp lên.",
+            status_code=415,
+        )
