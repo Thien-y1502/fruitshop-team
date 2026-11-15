@@ -17,10 +17,11 @@ git push -u origin tv1/dang-ky-dang-nhap
 - Không commit trực tiếp lên `main`.
 
 ## 3. Pull Request
-- Mở PR vào `main`, điền mẫu PR, ghi `Closes #<số issue>`.
-- **CI phải xanh** (check, migrations, test).
-- **Ít nhất 1 thành viên khác review** và Approve.
-- Merge bằng "Squash and merge".
+- Mở PR vào `main`, điền mẫu PR, ghi `Refs #<số issue>` (trưởng nhóm đóng issue khi đủ việc).
+- **CI phải xanh** (Tests, Security scans).
+- **Không tự merge.** `main` được khóa: PR chỉ merge được sau khi trưởng nhóm (@Thien-y1502) review và Approve. Push thêm commit sau khi đã Approve thì phải duyệt lại.
+- Sửa theo góp ý review: push tiếp lên **cùng nhánh**, không mở PR mới.
+- Trưởng nhóm merge bằng "Squash and merge".
 
 ## 4. Sau khi merge
 Workflow **Deploy to staging** tự chạy: test → build image → cập nhật site staging trên Azure → kiểm tra `/healthz`. Khoảng 5 phút sau site hiện phiên bản mới (mã commit ở trang chủ). Nếu workflow đỏ, người vừa merge xem log ở tab **Actions** và sửa ngay.

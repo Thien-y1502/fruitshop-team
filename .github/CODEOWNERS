@@ -1,3 +1,6 @@
+# Mọi thay đổi vào main cần trưởng nhóm duyệt (review trước, merge sau).
+* @Thien-y1502
+
 # Bỏ dấu # và thay <github-tvN> bằng tên GitHub của từng thành viên (xem docs/PHAN_CONG.md)
 # /accounts/                @<github-tv1>
 # /audit/                   @<github-tv1>
