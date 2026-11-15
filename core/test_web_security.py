@@ -221,3 +221,43 @@ class TV4SecurityHeadersTests(TestCase):
             "Content-Security-Policy",
             response,
         )
+
+    def test_referrer_policy(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Referrer-Policy"],
+            "same-origin",
+        )
+
+    def test_cross_origin_opener_policy(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Cross-Origin-Opener-Policy"],
+            "same-origin",
+        )
+
+    def test_permissions_policy(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+
+        policy = response["Permissions-Policy"]
+
+        restricted_features = [
+            "camera",
+            "microphone",
+            "geolocation",
+            "payment",
+            "usb",
+        ]
+
+        for feature in restricted_features:
+            with self.subTest(feature=feature):
+                self.assertIn(
+                    f"{feature}=()",
+                    policy,
+                )
