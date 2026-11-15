@@ -2,6 +2,7 @@ from django.conf import settings
 
 from .security_headers import (
     CSP_POLICY,
+    CSP_NON_HTML_POLICY,
     SECURITY_HEADERS,
 )
 
@@ -32,13 +33,13 @@ class SecurityHeadersMiddleware:
 
         is_html = content_type == "text/html"
 
-        if is_html:
-            response["Content-Security-Policy"] = CSP_POLICY
-
-            if "Content-Security-Policy-Report-Only" in response:
-                del response[
-                    "Content-Security-Policy-Report-Only"
-                ]
+        response["Content-Security-Policy"] = (
+            CSP_POLICY if is_html else CSP_NON_HTML_POLICY
+        )
+        if "Content-Security-Policy-Report-Only" in response:
+            del response[
+                "Content-Security-Policy-Report-Only"
+            ]
 
         # Prevent caching of dynamic responses.
         response["Cache-Control"] = "no-store"

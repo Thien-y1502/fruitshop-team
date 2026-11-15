@@ -271,3 +271,49 @@ class TV4SecurityHeadersTests(TestCase):
                     f"{feature}=()",
                     policy,
                 )
+
+    def test_non_html_csp_enforced(self):
+        paths = [
+            "/healthz",
+            "/robots.txt",
+        ]
+
+        for path in paths:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+
+                self.assertEqual(response.status_code, 200)
+
+                self.assertIn(
+                    "Content-Security-Policy",
+                    response,
+                )
+
+                policy = response["Content-Security-Policy"]
+
+                self.assertIn("default-src 'none'", policy)
+                self.assertIn("frame-ancestors 'none'", policy)
+
+                self.assertNotIn(
+                    "Content-Security-Policy-Report-Only",
+                    response,
+                )
+
+    def test_static_csp_enforced(self):
+        headers = Headers([])
+
+        add_static_security_headers(
+            headers,
+            "site.css",
+            "/static/css/site.css",
+        )
+
+        policy = headers.get("Content-Security-Policy")
+
+        self.assertIsNotNone(policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
+
+        self.assertIsNone(
+            headers.get("Content-Security-Policy-Report-Only")
+        )
