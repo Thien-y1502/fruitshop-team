@@ -208,19 +208,29 @@ class TV4SecurityHeadersTests(TestCase):
             response,
         )
 
-    def test_admin_csp_remains_report_only(self):
+    def test_admin_csp_enforced(self):
         response = self.client.get(
             reverse("admin:login")
         )
+
         self.assertEqual(response.status_code, 200)
+
         self.assertIn(
-            "Content-Security-Policy-Report-Only",
-            response,
-        )
-        self.assertNotIn(
             "Content-Security-Policy",
             response,
         )
+
+        self.assertNotIn(
+            "Content-Security-Policy-Report-Only",
+            response,
+        )
+
+        policy = response["Content-Security-Policy"]
+
+        self.assertIn("script-src 'self'", policy)
+        self.assertIn("style-src 'self'", policy)
+        self.assertNotIn("'unsafe-inline'", policy)
+        self.assertNotIn("'unsafe-eval'", policy)
 
     def test_referrer_policy(self):
         response = self.client.get("/")

@@ -26,16 +26,13 @@ class SecurityHeadersMiddleware:
 
         # Keep Django Admin in CSP Report-Only mode
         # until all admin and MFA workflows are verified.
-        admin_prefix = f"/{settings.ADMIN_URL}"
-
         content_type = response.get(
             "Content-Type", ""
         ).split(";")[0].strip().lower()
 
-        is_admin = request.path.startswith(admin_prefix)
         is_html = content_type == "text/html"
 
-        if is_html and not is_admin:
+        if is_html:
             response["Content-Security-Policy"] = CSP_POLICY
 
             if "Content-Security-Policy-Report-Only" in response:
