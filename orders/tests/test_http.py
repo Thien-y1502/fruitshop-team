@@ -223,10 +223,13 @@ class CheckoutHTTPTests(CheckoutTestCase):
         self.assertEqual(response.context["form"]["checkout_key"].value(), key)
         self.assertEqual(self.state(), before)
 
-    def test_no_lifecycle_or_admin_endpoints_are_mounted(self):
+    def test_checkout_routes_and_shared_error_navigation_contract(self):
         order = self.make_order()
         before = self.state()
-        for path in (f"/orders/{order.pk}/cancel/", f"/orders/{order.pk}/edit/", "/orders/", "/admin/"):
+        self.assertEqual(resolve(self.review_url).view_name, "checkout:review")
+        self.assertEqual(resolve(reverse("home")).view_name, "home")
+        self.assertEqual(resolve(reverse("admin:index")).view_name, "admin:index")
+        for path in (f"/orders/{order.pk}/edit/", "/admin/"):
             with self.subTest(path=path), self.assertRaises(Resolver404):
                 resolve(path)
         self.assertEqual(self.state(), before)

@@ -1,9 +1,6 @@
-from django.conf import settings
-from django.contrib import admin
 from django.urls import include, path
+from .urls import urlpatterns as checkout_patterns
 
-urlpatterns = [
-    path("", include("orders.testing.urls")),
-    path("orders/", include("orders.urls")),
-    path(settings.ADMIN_URL, admin.site.urls),
-]
+urlpatterns = list(checkout_patterns)
+if not any(getattr(route, "namespace", None) == "orders" for route in urlpatterns):
+    urlpatterns.append(path("orders/", include("orders.urls")))

@@ -8,7 +8,7 @@ from unittest import mock
 
 from django.apps import apps
 from django.db import DatabaseError, connection, transaction
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 from django.contrib.auth import get_user_model
 from catalog.models import Category, Product
 from cart.models import Cart, CartItem
@@ -230,6 +230,7 @@ class LifecycleInstalledAuditTests(LifecycleTestCase):
         self.assertEqual(callbacks, [])
         self.assertEqual(self.stream.getvalue(), "")
 
+    @tag("sqlite_audit_fault")
     def test_database_rejection_rolls_back_transition_and_refund_and_allows_retry(self):
         for operation in (lambda: self.transition(self.order), lambda: self.cancel(self.order)):
             before = self.state()
