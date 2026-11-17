@@ -14,6 +14,12 @@ SKIP_DIRS = {
     "migrations", ".mypy_cache",
 }
 
+SQL_KEYWORDS = re.compile(
+    r"\b(?:SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|"
+    r"DROP|TRUNCATE|GRANT|REVOKE|REPLACE)\b",
+    re.IGNORECASE,
+)
+
 # TV5 database privilege command: requires separate manual review.
 REVIEWED_DYNAMIC_SQL_PATH = (
     "dbsec/management/commands/grant_runtime_privileges.py"
@@ -22,24 +28,27 @@ REVIEWED_DYNAMIC_SQL_PATH = (
 errors = []
 warnings = []
 
-
 def location(path, line):
     return f"{path.relative_to(ROOT).as_posix()}:{line}"
 
-
 def report(path, line, message):
     errors.append(f"{location(path, line)}: {message}")
-
 
 class PythonSecurityChecker(ast.NodeVisitor):
     def __init__(self, path):
         self.path = path
         self.functions = []
+        self.cursor_aliases = [set()]
 
     def visit_FunctionDef(self, node):
         self.functions.append(node.name)
-        self.generic_visit(node)
-        self.functions.pop()
+        self.cursor_aliases.append(set())
+
+        try:
+            self.generic_visit(node)
+        finally:
+            self.cursor_aliases.pop()
+            self.functions.pop()
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
@@ -52,30 +61,99 @@ class PythonSecurityChecker(ast.NodeVisitor):
                 )
         self.generic_visit(node)
 
+    def visit_Attribute(self, node):
+        if node.attr == "csrf_exempt":
+            report(
+                self.path,
+                node.lineno,
+                "Forbidden method: csrf_exempt",
+            )
+
+        self.generic_visit(node)
+
+    @staticmethod
+    def _is_cursor_factory(node):
+        return (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "cursor"
+        )
+
+    def visit_Assign(self, node):
+        self.generic_visit(node)
+
+        is_cursor = (
+            self._is_cursor_factory(node.value)
+            or (
+                isinstance(node.value, ast.Name)
+                and node.value.id in self.cursor_aliases[-1]
+            )
+        )
+
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                if is_cursor:
+                    self.cursor_aliases[-1].add(target.id)
+                else:
+                    self.cursor_aliases[-1].discard(target.id)
+
+    def visit_With(self, node):
+        for item in node.items:
+            self.visit(item.context_expr)
+
+            if isinstance(item.optional_vars, ast.Name):
+                name = item.optional_vars.id
+
+                if self._is_cursor_factory(item.context_expr):
+                    self.cursor_aliases[-1].add(name)
+                else:
+                    self.cursor_aliases[-1].discard(name)
+
+        for statement in node.body:
+            self.visit(statement)
+
+    visit_AsyncWith = visit_With
+
     def visit_Call(self, node):
         func = node.func
 
         if isinstance(func, ast.Name):
-            if func.id in {"eval", "mark_safe", "csrf_exempt"}:
+            forbidden_calls = {
+                "eval",
+                "mark_safe",
+                "csrf_exempt",
+                "RawSQL",
+                "SafeString",
+            }
+
+            if func.id in forbidden_calls:
                 report(
-                    self.path, node.lineno,
+                    self.path,
+                    node.lineno,
                     f"Forbidden call: {func.id}",
                 )
 
         if isinstance(func, ast.Attribute):
-            if func.attr in {"raw", "mark_safe", "csrf_exempt"}:
+            forbidden_methods = {
+                "raw",
+                "mark_safe",
+                "extra",
+            }
+
+            if func.attr in forbidden_methods:
                 report(
-                    self.path, node.lineno,
+                    self.path,
+                    node.lineno,
                     f"Forbidden method: {func.attr}",
                 )
 
-            is_cursor_execute = (
-                func.attr == "execute"
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "cursor"
+            # Detect dynamic SQL regardless of cursor variable name.
+            is_sql_execution = (
+                func.attr in {"execute", "executemany"}
+                and bool(node.args)
             )
 
-            if is_cursor_execute and node.args:
+            if is_sql_execution:
                 query = node.args[0]
 
                 is_literal = (
@@ -83,11 +161,41 @@ class PythonSecurityChecker(ast.NodeVisitor):
                     and isinstance(query.value, str)
                 )
 
+                receiver = func.value
+
+                # A receiver explicitly resembling a database cursor.
+                is_cursor_receiver = (
+                    isinstance(receiver, ast.Name)
+                    and (
+                        receiver.id.lower() in {
+                            "cursor",
+                            "cur",
+                            "db_cursor",
+                            "sql_cursor",
+                        }
+                        or receiver.id in self.cursor_aliases[-1]
+                    )
+                ) or self._is_cursor_factory(receiver)
+
+
+                # Look for SQL keywords in literal fragments
+                # inside f-strings, concatenations and formatting.
+                contains_sql = any(
+                    SQL_KEYWORDS.search(part.value)
+                    for part in ast.walk(query)
+                    if isinstance(part, ast.Constant)
+                    and isinstance(part.value, str)
+                )
+
                 relative = self.path.relative_to(ROOT).as_posix()
 
+                # Existing TV5 exception: retain manual review.
                 is_review_exception = (
                     relative == REVIEWED_DYNAMIC_SQL_PATH
                     and "handle" in self.functions
+                    and func.attr == "execute"
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id == "cursor"
                     and isinstance(query, ast.Name)
                     and query.id == "sql"
                 )
@@ -97,14 +205,18 @@ class PythonSecurityChecker(ast.NodeVisitor):
                         f"{location(self.path, node.lineno)}: "
                         "TV5 dynamic grant SQL; manual review required"
                     )
-                elif not is_literal:
+
+                elif (
+                    not is_literal
+                    and (is_cursor_receiver or contains_sql)
+                ):
                     report(
-                        self.path, node.lineno,
-                        "Dynamic cursor.execute() requires review",
+                        self.path,
+                        node.lineno,
+                        "Dynamic SQL execution requires review",
                     )
 
         self.generic_visit(node)
-
 
 def scan_python(path):
     try:
@@ -121,7 +233,7 @@ def scan_template(path):
     source = path.read_text(encoding="utf-8-sig")
 
     patterns = [
-        (r"\|\s*safe\b", "Forbidden |safe filter"),
+        (r"\|\s*(?:safe|safeseq)\b", "Forbidden |safe filter"),
         (r"{%\s*autoescape\s+off\b", "Autoescape disabled"),
         (r"<style\b", "Inline style block"),
         (r"\bstyle\s*=", "Inline style attribute"),
