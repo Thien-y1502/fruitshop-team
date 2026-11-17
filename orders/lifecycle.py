@@ -1,7 +1,8 @@
 """Orders reads and atomic lifecycle mutations; never rewrite order snapshots.
 
-Lock order: distinct Users by PK, Products by PK (cancellation only), Order,
-OrderItems by PK. The User mutex is shared with Checkout and Cart.
+Lock order: distinct Users by PK, Products by PK (cancellation only), Order.
+OrderItems are append-only: read them without a locking clause (DR-03).
+The User mutex is shared with Checkout and Cart.
 Actor-only APIs enforce current permissions; session MFA belongs to TV2 Admin.
 """
 from contextlib import contextmanager
@@ -155,10 +156,11 @@ def transition_order(*, order_id, actor, target_status):
     return TransitionResult(order.pk, order.status, True)
 
 
-def _line_set(order_id, *, lock=False):
+def _line_set(order_id):
+    # Runtime grants are SELECT/INSERT only. MySQL locking reads would require
+    # extra privileges. The locked owner/Order serialize lifecycle operations;
+    # compare immutable lines again to reject changes outside that protocol.
     query = OrderItem.objects.filter(order_id=order_id).order_by("pk")
-    if lock:
-        query = query.select_for_update()
     return list(query.values_list("pk", "product_id", "quantity"))
 
 
@@ -203,7 +205,7 @@ def cancel_order(*, order_id, actor):
                 raise OrderConflictError("Sản phẩm của đơn hàng đã thay đổi.")
             products[product_id] = product
         order = _lock_order(selected_id, owner_id)
-        if order.status != initial.status or _line_set(selected_id, lock=True) != before:
+        if order.status != initial.status or _line_set(selected_id) != before:
             raise OrderConflictError("Trạng thái hoặc các dòng đơn hàng đã thay đổi.")
         for product_id, product in products.items():
             if (isinstance(product.stock, bool) or not isinstance(product.stock, int)
