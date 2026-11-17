@@ -3,6 +3,7 @@ import io
 from decimal import Decimal
 
 from django.contrib import admin
+from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -149,12 +150,18 @@ class CatalogAdminIntegrationTests(MFATestBase):
         self.assertEqual(self.client.post(category_delete, {"post": "yes"}).status_code, 302)
         self.assertFalse(Category.objects.filter(pk=self.category.pk).exists())
 
-    def test_manager_and_orders_roles_still_require_orders_app(self):
+    def test_manager_and_orders_roles_require_actual_orders_permissions(self):
         for role in ("manager", "orders"):
-            with self.subTest(role=role), self.assertRaises(CommandError):
-                call_command("set_staff_role", str(self.customer.pk), role, stdout=io.StringIO())
-        self.customer.refresh_from_db()
-        self.assertFalse(self.customer.is_staff)
+            with self.subTest(role=role):
+                if apps.is_installed("orders"):
+                    call_command("set_staff_role", str(self.customer.pk), role, stdout=io.StringIO())
+                    self.customer.refresh_from_db()
+                    self.assertTrue(self.customer.has_perm("orders.change_order"))
+                else:
+                    with self.assertRaises(CommandError):
+                        call_command("set_staff_role", str(self.customer.pk), role, stdout=io.StringIO())
+                    self.customer.refresh_from_db()
+                    self.assertFalse(self.customer.is_staff)
 
     def test_invalid_admin_form_does_not_change_database(self):
         self.inventory_login()
@@ -214,7 +221,10 @@ class CatalogAdminIntegrationTests(MFATestBase):
         site = admin.AdminSite()
         for _ in range(2):
             register_shop_admin(site)
-            self.assertEqual(set(site._registry), {Category, Product})
+            expected = {Category, Product}
+            if apps.is_installed("orders"):
+                expected.add(apps.get_model("orders", "Order"))
+            self.assertEqual(set(site._registry), expected)
             self.assertIsInstance(site._registry[Category], CategoryAdmin)
             self.assertIsInstance(site._registry[Product], ProductAdmin)
 
