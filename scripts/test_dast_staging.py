@@ -321,11 +321,50 @@ class DastOfflineTests(unittest.TestCase):
                                           "DAST_B_USER": "dast_b", "DAST_B_PASSWORD": "FIXTURE_B"}):
             report = dast.Scanner(value, site, mutations=True).run(dry_run=False)
         business = [r for r in report["checks"] if r["id"].startswith("B")]
-        self.assertEqual(len(business), 9)
+        self.assertEqual(len(business), 10)
         self.assertTrue(all(r["status"] == "PASS" for r in business), business)
         self.assertEqual((site.created, site.refunded), (1, 1))
         self.assertNotIn("KEY", json.dumps(report))
         self.assertNotIn("TOKEN", json.dumps(report))
+
+    def test_ip_spoof_probe_requires_prelocked_fixture_without_bruteforce(self):
+        transport = FakeTransport()
+        scanner = dast.Scanner(config(), transport, mutations=True)
+        with self.assertRaises(dast.Blocked):
+            scanner.spoof_login("X-Forwarded-For")
+        self.assertEqual(transport.count, 0)
+
+    def test_prelocked_probe_makes_one_login_attempt_and_does_not_log_credentials(self):
+        value = {**config(), "accounts": {"LOCKED": {"username_env": "DAST_LOCKED_USER", "password_env": "DAST_LOCKED_PASSWORD"}},
+                 "fixtures": {"isolated": True, "prelocked_account_confirmed": True}}
+        transport = FakeTransport(dast.Response(200, [], b'<form><input name="csrfmiddlewaretoken" value="TOKEN"></form>'))
+        scanner = dast.Scanner(value, transport, mutations=True)
+        with mock.patch.dict(os.environ, {"DAST_LOCKED_USER": "dast_locked", "DAST_LOCKED_PASSWORD": "FIXTURE"}):
+            self.assertFalse(scanner.spoof_login("X-Forwarded-For"))
+        attempts = [r for r in transport.requests if r[0] == "POST"]
+        self.assertEqual(len(attempts), 1)
+        self.assertEqual(attempts[0][2]["headers"]["X-Forwarded-For"], "192.0.2.99")
+
+    def test_failed_login_is_not_retried_by_later_checks(self):
+        value = {**config(), "accounts": {"A": {"username_env": "DAST_A_USER", "password_env": "DAST_A_PASSWORD"}}}
+        transport = FakeTransport(dast.Response(200, [], b'<form><input name="csrfmiddlewaretoken" value="TOKEN"></form>'))
+        scanner = dast.Scanner(value, transport)
+        with mock.patch.dict(os.environ, {"DAST_A_USER": "dast_a", "DAST_A_PASSWORD": "FIXTURE"}):
+            for _ in range(3):
+                with self.assertRaises(dast.Blocked):
+                    scanner.login("A")
+        self.assertEqual(sum(r[0] == "POST" for r in transport.requests), 1)
+
+    def test_prelocked_header_cannot_be_retried_automatically(self):
+        value = {**config(), "accounts": {"LOCKED": {"username_env": "DAST_LOCKED_USER", "password_env": "DAST_LOCKED_PASSWORD"}},
+                 "fixtures": {"isolated": True, "prelocked_account_confirmed": True}}
+        transport = FakeTransport(dast.Response(200, [], b'<form><input name="csrfmiddlewaretoken" value="TOKEN"></form>'))
+        scanner = dast.Scanner(value, transport, mutations=True)
+        with mock.patch.dict(os.environ, {"DAST_LOCKED_USER": "dast_locked", "DAST_LOCKED_PASSWORD": "FIXTURE"}):
+            self.assertFalse(scanner.spoof_login("X-Forwarded-For"))
+            with self.assertRaises(dast.Blocked):
+                scanner.spoof_login("X-Forwarded-For")
+        self.assertEqual(sum(r[0] == "POST" for r in transport.requests), 1)
 
 
 if __name__ == "__main__":

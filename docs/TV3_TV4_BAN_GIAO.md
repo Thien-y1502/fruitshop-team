@@ -205,6 +205,8 @@ Script có hơn 60 kiểm tra riêng cho TLS/HTTPS, headers/CSP, cookie/session,
 
 Tên A/B phải khác nhau, prefix `dast_`, tài khoản do nhóm cấp riêng; mật khẩu chỉ lấy từ environment. Không tự tạo account vì chưa có API/quyền vô hiệu hóa được chứng minh. Thiếu khả năng xác minh deactivation phải ghi SKIP/BLOCKED; không giả định cleanup hoàn tất. Tài khoản tạm vẫn cần TV1/TV2/TV5 vô hiệu hóa và kiểm tra đăng nhập bị từ chối sau vòng thử.
 
+Hai ca header IP giả chỉ chạy nếu TV1 cung cấp account `LOCKED` (cùng định dạng username_env/password_env), xác nhận account test đã bị khóa bằng `fixtures.prelocked_account_confirmed=true` và cho phép mutations. Mỗi header chỉ thử một lần với mật khẩu của fixture, không brute-force để tạo trạng thái khóa. Thiếu fixture thì BLOCKED; không dùng hai phép thử này để tuyên bố mọi ngưỡng SR-05 đã đạt. IDOR Cart kiểm tra riêng cả sửa và xóa.
+
 Chạy dry-run offline bằng interpreter chỉ định:
 
 ```text

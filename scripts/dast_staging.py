@@ -225,7 +225,9 @@ def checks():
               Check("AU06", "Login rotates session identifier", "rotation"),
               Check("AU07", "Logout refuses GET", "logout_method"),
               Check("AU08", "Logout invalidates authenticated access", "logout"),
-              Check("AU09", "Temporary account deactivation verified by team", "cleanup")]
+              Check("AU09", "Temporary account deactivation verified by team", "cleanup"),
+              Check("AU10", "Prelocked fixture cannot bypass lockout with X-Forwarded-For", "spoof_login", "X-Forwarded-For"),
+              Check("AU11", "Prelocked fixture cannot bypass lockout with X-AppEngine-User-IP", "spoof_login", "X-AppEngine-User-IP")]
     for code, page in (("CS01", "cart/add"), ("CS02", "checkout/place"), ("CS03", "orders/{order}/cancel")):
         items.append(Check(code, "Missing CSRF rejected: " + page, "csrf", page))
     for code, value in (("IN01", "0"), ("IN02", "-1"), ("IN03", "101"), ("IN04", "1.5"),
@@ -253,7 +255,8 @@ def checks():
               Check("B06", "Same checkout key replays same receipt", "replay"),
               Check("B07", "Cancel test Order succeeds", "cancel"),
               Check("B08", "Repeated cancellation is idempotent at HTTP level", "cancel_again"),
-              Check("B09", "B cannot update A CartItem", "idor_item")]
+              Check("B09", "B cannot update A CartItem", "idor_item"),
+              Check("B10", "B cannot remove A CartItem", "idor_item_remove")]
     return items
 
 
@@ -264,6 +267,8 @@ class Scanner:
         self.mutations = mutations
         self.cache = {}
         self.sessions = {}
+        self.login_attempted = set()
+        self.spoof_attempted = set()
         self.order_id = None
         self.item_id = None
         self.key = None
@@ -295,6 +300,8 @@ class Scanner:
     def login(self, alias):
         if alias in self.sessions:
             return self.sessions[alias]
+        if alias in self.login_attempted:
+            raise Blocked("Login already attempted once for this fixture; no password retries")
         credentials = self.config.get("accounts", {}).get(alias)
         if not credentials:
             raise Blocked("Designated test account is not configured")
@@ -311,6 +318,7 @@ class Scanner:
         if not form:
             raise Blocked("Real login form/CSRF token unavailable")
         session["before"] = self.session_value(session)
+        self.login_attempted.add(alias)
         response = self.request("POST", login_path, session=session, headers={"Referer": self.config["origin"] + login_path},
                                 data={"username": username, "password": password, "csrfmiddlewaretoken": form["fields"]["csrfmiddlewaretoken"]})
         if response.status != 302:
@@ -319,6 +327,32 @@ class Scanner:
             raise Blocked("Authenticated cart unavailable; login not proven")
         self.sessions[alias] = session
         return session
+
+    def spoof_login(self, header):
+        # Do not generate failures to reach a threshold. TV1 must provision a
+        # known prelocked disposable fixture; make only one attempt per header.
+        if header in self.spoof_attempted:
+            raise Blocked("This prelocked header probe was already attempted")
+        fixture = self.config.get("fixtures", {})
+        credentials = self.config.get("accounts", {}).get("LOCKED")
+        if (not self.mutations or fixture.get("isolated") is not True
+                or fixture.get("prelocked_account_confirmed") is not True or not credentials):
+            raise Blocked("TV1 must supply a confirmed prelocked disposable fixture; no brute force performed")
+        username, password = (os.environ.get(credentials[k], "") for k in ("username_env", "password_env"))
+        if not username.startswith("dast_") or not password:
+            raise Blocked("Prelocked fixture credentials are unavailable")
+        session = {"cookies": SimpleCookie()}
+        login_path = self.config.get("login_path", "/accounts/login/")
+        page = self.request("GET", login_path, session=session)
+        form = next((f for f in Forms(page.body).forms if "csrfmiddlewaretoken" in f["fields"]), None)
+        if not form:
+            raise Blocked("Real login CSRF form unavailable")
+        self.spoof_attempted.add(header)
+        response = self.request("POST", login_path, session=session,
+                                headers={"Referer": self.config["origin"] + login_path, header: "192.0.2.99"},
+                                data={"username": username, "password": password,
+                                      "csrfmiddlewaretoken": form["fields"]["csrfmiddlewaretoken"]})
+        return response.status == 200 and self.request("GET", "/cart/", session=session).status == 302
 
     @staticmethod
     def session_value(session):
@@ -451,6 +485,8 @@ class Scanner:
             if not session["before"]:
                 raise Blocked("No pre-login session cookie: fixation rotation not observable")
             return bool(self.session_value(session)) and self.session_value(session) != session["before"]
+        if action == "spoof_login":
+            return self.spoof_login(value)
         if action == "cookie":
             cookies = self.login("A")["cookies"]
             pairs = [(k, v) for k, v in cookies.items() if k.endswith("sessionid")]
@@ -501,8 +537,10 @@ class Scanner:
             self.add()
             self.last_observation = {"fixture_cart_item_identified": bool(self.item_id)}
             return True
-        if action == "idor_item":
+        if action in {"idor_item", "idor_item_remove"}:
             self.add()
+            if action == "idor_item_remove":
+                return self.post(f"/cart/items/{self.item_id}/remove/", alias="B").status == 404
             return self.post(f"/cart/items/{self.item_id}/quantity/", {"quantity": 1}, alias="B").status == 404
         self.checkout()
         if action == "own_order":
@@ -533,7 +571,7 @@ class Scanner:
     def run(self, *, dry_run=True):
         results = []
         # Item IDOR before checkout; logout after all stateful probes.
-        ordered = sorted(checks(), key=lambda c: 2 if c.action == "logout" else (0 if c.action == "idor_item" else 1))
+        ordered = sorted(checks(), key=lambda c: 2 if c.action == "logout" else (0 if c.action in {"idor_item", "idor_item_remove"} else 1))
         for check in ordered:
             if dry_run:
                 results.append(Result(check.id, check.description, "SKIP", "DRY-RUN: no requests sent"))
