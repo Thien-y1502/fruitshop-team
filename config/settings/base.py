@@ -19,6 +19,9 @@ INSTALLED_APPS = [
     "mfa.apps.MFAConfig",
     "accounts",
     "audit",
+    "catalog.apps.CatalogConfig",
+    "cart.apps.CartConfig",
+    "orders.apps.OrdersConfig",
 ]
 
 

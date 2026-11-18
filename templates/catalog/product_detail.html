@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}{{ product.name }} | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="catalog-detail">
+
+    <p>
+        <a href="{% url 'catalog:list' %}"
+           class="catalog-back">
+            ← Quay lại danh sách sản phẩm
+        </a>
+    </p>
+
+    <article class="catalog-detail-card">
+        <h1>{{ product.name }}</h1>
+
+        <p class="catalog-detail-category">
+            Danh mục: {{ product.category.name }}
+        </p>
+
+        <h2>Mô tả sản phẩm</h2>
+
+        {% if product.description %}
+            <p class="catalog-detail-description">
+                {{ product.description }}
+            </p>
+        {% else %}
+            <p>Chưa có mô tả sản phẩm.</p>
+        {% endif %}
+
+        <p class="catalog-detail-price">
+            {{ product.price|vnd }}
+        </p>
+
+        {% if product.stock > 0 %}
+            <p class="catalog-detail-stock">
+                Còn hàng: {{ product.stock }} sản phẩm
+            </p>
+        {% else %}
+            <p class="catalog-detail-stock">
+                Sản phẩm hiện đã hết hàng.
+            </p>
+        {% endif %}
+
+    </article>
+</section>
+{% endblock %}

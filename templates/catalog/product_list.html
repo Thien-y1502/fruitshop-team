@@ -1,0 +1,60 @@
+
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}Sản phẩm | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="catalog-page">
+    <h1>Danh sách sản phẩm</h1>
+
+    <form method="get"
+          action="{% url 'catalog:list' %}"
+          class="catalog-form"
+          role="search">
+        <div>
+            <label for="q">Tìm kiếm sản phẩm</label>
+            <input id="q"
+                   type="search"
+                   name="q"
+                   maxlength="100"
+                   value="{{ keyword }}"
+                   placeholder="Tên hoặc mô tả sản phẩm">
+        </div>
+
+        <div>
+            <label for="category">Danh mục</label>
+            <select id="category" name="category">
+                <option value="">Tất cả danh mục</option>
+                {% for category in categories %}
+                    <option value="{{ category.slug }}"
+                        {% if selected_category == category.slug %}selected{% endif %}>
+                        {{ category.name }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button type="submit">Tìm kiếm</button>
+    </form>
+
+    <div class="catalog-grid">
+        {% for product in products %}
+            <article class="catalog-card">
+                <h2>
+                    <a href="{% url 'catalog:detail' slug=product.slug %}">
+                        {{ product.name }}
+                    </a>
+                </h2>
+                <p>{{ product.category.name }}</p>
+                <p>{{ product.description|truncatechars:120 }}</p>
+                <p class="catalog-price">
+                    {{ product.price|vnd }}
+                </p>
+            </article>
+        {% empty %}
+            <p>Không tìm thấy sản phẩm phù hợp.</p>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

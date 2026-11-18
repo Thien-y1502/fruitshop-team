@@ -15,4 +15,9 @@ urlpatterns = [
     path(settings.ADMIN_URL, admin.site.urls),
 
     path("robots.txt", views.robots_txt, name="robots_txt"),
+
+    path("cart/", include("cart.urls")),
+    path("checkout/", include("orders.checkout_urls")),
+    path("orders/", include("orders.urls")),
+    path("san-pham/", include("catalog.urls")),
 ]
