@@ -1,0 +1,95 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Tài khoản | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="dashboard-page">
+    <div class="dashboard-intro">
+        <h1>Xin chào, {{ request.user.username }}!</h1>
+        <p>
+            Chào mừng bạn trở lại Secure Fruit Shop.
+            Bạn có thể tiếp tục mua sắm hoặc
+            quản lý đơn hàng của mình.
+        </p>
+    </div>
+
+    <div class="dashboard-actions">
+        <a href="{% url 'catalog:list' %}"
+           class="dashboard-action">
+            <strong>Khám phá sản phẩm</strong>
+            <span>Xem và lựa chọn trái cây</span>
+        </a>
+
+        <a href="{% url 'cart:detail' %}"
+           class="dashboard-action">
+            <strong>Giỏ hàng của tôi</strong>
+            <span>Kiểm tra sản phẩm đã chọn</span>
+        </a>
+
+        <a href="{% url 'orders:list' %}"
+           class="dashboard-action">
+            <strong>Lịch sử đơn hàng</strong>
+            <span>Quản lý các đơn đã đặt</span>
+        </a>
+    </div>
+
+    <section class="dashboard-security">
+        <h2>Thông tin và bảo mật tài khoản</h2>
+
+        <p>
+            <strong>Tên đăng nhập:</strong>
+            {{ request.user.username }}
+        </p>
+
+        <p>
+            <strong>Email:</strong>
+            {{ request.user.email|default:"Chưa cập nhật" }}
+        </p>
+
+        <p>
+            <a href="{% url 'accounts:password_change' %}"
+               class="dashboard-password-link">
+                Đổi mật khẩu
+            </a>
+        </p>
+
+        <h2>Nhật ký bảo mật gần đây</h2>
+
+        <div class="dashboard-table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Thời gian</th>
+                        <th>Sự kiện</th>
+                        <th>IP</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in recent_events %}
+                        <tr>
+                            <td>
+                                {{ item.created_at|date:"d/m/Y H:i:s" }}
+                            </td>
+                            <td>{{ item.get_event_display }}</td>
+                            <td>
+                                {{ item.ip_address|default:"Không rõ" }}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="3">
+                                Chưa có hoạt động nào.
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <p class="dashboard-note">
+            Nhật ký chỉ hiển thị các sự kiện bảo mật
+            được liên kết với tài khoản của bạn.
+        </p>
+    </section>
+</section>
+{% endblock %}
