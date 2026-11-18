@@ -13,6 +13,45 @@
         </a>
     </p>
 
+    {% if product.stock > 0 %}
+        {% if request.user.is_authenticated %}
+            <form method="post"
+                action="{% url 'cart:add' %}"
+                class="catalog-add-form">
+
+                {% csrf_token %}
+
+                <input type="hidden"
+                    name="product_id"
+                    value="{{ product.pk }}">
+
+                <label for="product-quantity">Số lượng</label>
+
+                <input id="product-quantity"
+                    type="number"
+                    name="quantity"
+                    value="1"
+                    min="1"
+                    max="100"
+                    step="1"
+                    required>
+
+                <button type="submit">
+                    Thêm vào giỏ hàng
+                </button>
+            </form>
+        {% else %}
+            <p>
+                <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">
+                    Đăng nhập để thêm vào giỏ hàng
+                </a>
+            </p>
+        {% endif %}
+    {% endif %}
+
+    <p>Mã sản phẩm: {{ product.pk }}</p>
+
+
     <article class="catalog-detail-card">
         <h1>{{ product.name }}</h1>
 

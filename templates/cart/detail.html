@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}Giỏ hàng | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="cart-page">
+    <h1>Giỏ hàng của bạn</h1>
+
+    <p>
+        <a href="{% url 'catalog:list' %}">
+            ← Tiếp tục mua sắm
+        </a>
+    </p>
+
+    {% if form.errors %}
+        <div class="cart-alert" role="alert">
+            {% for error in form.non_field_errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+            {% for error in form.quantity.errors %}
+                <p>{{ error }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if snapshot.has_unavailable_items %}
+        <div class="cart-alert" role="alert">
+            Một số sản phẩm không còn đủ điều kiện đặt hàng.
+            Vui lòng cập nhật hoặc xóa trước khi thanh toán.
+        </div>
+    {% endif %}
+
+    {% if snapshot.items %}
+        <div class="cart-list">
+            {% for line in snapshot.items %}
+                <article class="cart-item">
+
+                    <div class="cart-item-info">
+                        <h2>
+                            {% if line.is_active %}
+                                <a href="{% url 'catalog:detail' slug=line.slug %}">
+                                    {{ line.name }}
+                                </a>
+                            {% else %}
+                                {{ line.name }}
+                            {% endif %}
+                        </h2>
+
+                        <p>Đơn giá: {{ line.unit_price|vnd }}</p>
+                        <p>Tồn kho: {{ line.stock }}</p>
+
+                        {% if not line.is_active %}
+                            <p class="cart-warning">
+                                Sản phẩm đã ngừng kinh doanh.
+                            </p>
+                        {% endif %}
+
+                        {% if line.quantity > line.stock %}
+                            <p class="cart-warning">
+                                Số lượng hiện tại vượt tồn kho.
+                            </p>
+                        {% endif %}
+                    </div>
+
+                    <div class="cart-item-actions">
+                        <form method="post"
+                              action="{% url 'cart:update' item_id=line.item_id %}">
+                            {% csrf_token %}
+
+                            <label for="cart-quantity-{{ line.item_id }}">
+                                Số lượng
+                            </label>
+
+                            <input
+                                id="cart-quantity-{{ line.item_id }}"
+                                type="number"
+                                name="quantity"
+                                min="1"
+                                max="100"
+                                step="1"
+                                {% if item_id == line.item_id and form.is_bound %}
+                                    value="{{ form.quantity.value|default_if_none:'' }}"
+                                {% else %}
+                                    value="{{ line.quantity }}"
+                                {% endif %}
+                                required>
+
+                            <button type="submit">
+                                Cập nhật
+                            </button>
+                        </form>
+
+                        <form method="post"
+                              action="{% url 'cart:remove' item_id=line.item_id %}">
+                            {% csrf_token %}
+                            <button type="submit" class="cart-remove">
+                                Xóa sản phẩm
+                            </button>
+                        </form>
+                    </div>
+
+                    <p class="cart-line-total">
+                        Thành tiền: {{ line.line_total|vnd }}
+                    </p>
+                </article>
+            {% endfor %}
+        </div>
+
+        <div class="cart-summary">
+            <strong>Tổng tạm tính:</strong>
+            <strong>{{ snapshot.total|vnd }}</strong>
+        </div>
+    {% else %}
+        <div class="cart-empty">
+            <p>Giỏ hàng của bạn đang trống.</p>
+            <a href="{% url 'catalog:list' %}">
+                Xem danh sách sản phẩm
+            </a>
+        </div>
+    {% endif %}
+
+    <section class="cart-quick-add">
+        <h2>Thêm nhanh theo mã sản phẩm</h2>
+        <p>
+            Bạn có thể xem mã sản phẩm tại trang chi tiết
+            hoặc chọn sản phẩm trực tiếp từ danh sách.
+        </p>
+
+        <form method="post" action="{% url 'cart:add' %}">
+            {% csrf_token %}
+
+            <label for="cart-product-id">Mã sản phẩm</label>
+            <input id="cart-product-id"
+                   type="number"
+                   name="product_id"
+                   min="1"
+                   step="1"
+                   required>
+
+            <label for="cart-add-quantity">Số lượng</label>
+            <input id="cart-add-quantity"
+                   type="number"
+                   name="quantity"
+                   min="1"
+                   max="100"
+                   step="1"
+                   value="1"
+                   required>
+
+            <button type="submit">Thêm vào giỏ</button>
+        </form>
+    </section>
+</section>
+{% endblock %}
