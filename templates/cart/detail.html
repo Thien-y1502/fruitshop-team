@@ -34,7 +34,8 @@
     {% if snapshot.items %}
         <div class="cart-list">
             {% for line in snapshot.items %}
-                <article class="cart-item">
+                <article class="cart-item"
+                    data-cart-issues="{{ line.issues|join:' ' }}">
 
                     <div class="cart-item-info">
                         <h2>
@@ -111,6 +112,16 @@
             <strong>Tổng tạm tính:</strong>
             <strong>{{ snapshot.total|vnd }}</strong>
         </div>
+
+        {% if not snapshot.has_unavailable_items %}
+            <div class="cart-checkout-actions">
+                <a href="{% url 'checkout:review' %}"
+                class="cart-checkout-link">
+                    Tiến hành đặt hàng
+                </a>
+            </div>
+        {% endif %}
+
     {% else %}
         <div class="cart-empty">
             <p>Giỏ hàng của bạn đang trống.</p>

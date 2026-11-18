@@ -24,7 +24,6 @@ INSTALLED_APPS = [
     "orders.apps.OrdersConfig",
 ]
 
-
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -105,9 +104,20 @@ LOGGING = {
             "formatter": "security_event",
         },
     },
+
     "loggers": {
-        "security.mfa": {"handlers": ["security_console"], "level": "INFO", "propagate": False},
-    },
+        "security.mfa": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "security.orders": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+},
+
 }
 
 # TV1 - Authentication and Brute Force Protection
