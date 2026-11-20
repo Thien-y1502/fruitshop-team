@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from mfa.events import record_event
+from mfa.services import revoke_user_sessions
 
 ROLE_PERMISSIONS = {
     "support": {"auth.view_user", "auth.change_user"},
@@ -38,5 +39,7 @@ class Command(BaseCommand):
             user.user_permissions.clear()
             user.is_staff = True
             user.save(update_fields=["is_staff"])
+            # A customer session opened with only a password must not survive the promotion (SR-12).
+            revoke_user_sessions(user)
             record_event(None, "admin_role_assigned", "User", user.pk)
         self.stdout.write(self.style.SUCCESS(f"Staff role assigned: {options['role']} (user ID {user.pk})."))

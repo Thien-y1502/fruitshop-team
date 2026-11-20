@@ -43,10 +43,26 @@ def _reserve_buckets(buckets):
 def reserve_attempts(username, remote_addr):
     if not remote_addr:
         return None
+    name = username.strip().casefold()
     return _reserve_buckets([
         ("ip:" + remote_addr, 40),
-        ("identity-ip:" + remote_addr + ":" + username.strip().casefold(), 5),
+        ("identity-ip:" + remote_addr + ":" + name, 5),
+        # SR-05/SR-11: limit per account from every IP, so rotating IPs does not help.
+        ("account:" + name, 30),
     ])
+
+
+def revoke_user_sessions(user):
+    """End every session of ``user`` (role change, device revocation)."""
+    from django.contrib.sessions.models import Session
+
+    target = str(user.pk)
+    ended = 0
+    for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        if session.get_decoded().get("_auth_user_id") == target:
+            session.delete()
+            ended += 1
+    return ended
 
 
 def reserve_totp_attempt(user):

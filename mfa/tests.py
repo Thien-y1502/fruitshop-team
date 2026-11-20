@@ -500,19 +500,39 @@ class OperationalTests(MFATestBase):
         self.assertFalse(self.customer.is_superuser)
         self.assertEqual(self.customer.get_all_permissions(), {"auth.change_user", "auth.view_user"})
 
-    def test_missing_tv3_permissions_prevent_role_assignment(self):
+    def test_inventory_role_gets_exactly_catalog_permissions(self):
+        call_command("set_staff_role", str(self.customer.pk), "inventory", stdout=io.StringIO())
+        self.customer.refresh_from_db()
+        self.assertTrue(self.customer.is_staff)
+        self.assertFalse(self.customer.is_superuser)
+        self.assertEqual(self.customer.get_all_permissions(), {
+            f"catalog.{action}_{model}" for action in ("view", "add", "change", "delete")
+            for model in ("category", "product")})
+
+    def test_orders_role_gets_order_permissions(self):
+        call_command("set_staff_role", str(self.customer.pk), "orders", stdout=io.StringIO())
+        self.customer.refresh_from_db()
+        self.assertEqual(self.customer.get_all_permissions(),
+                         {"orders.view_order", "orders.change_order", "orders.view_orderitem"})
+
+    def test_missing_permission_prevents_role_assignment(self):
         from django.core.management.base import CommandError
+        Permission.objects.filter(content_type__app_label="catalog", codename="add_product").delete()
         with self.assertRaises(CommandError):
             call_command("set_staff_role", str(self.customer.pk), "inventory", stdout=io.StringIO())
         self.customer.refresh_from_db()
         self.assertFalse(self.customer.is_staff)
 
-    def test_integration_report_does_not_claim_absent_apps_are_ready(self):
-        from django.core.management.base import CommandError
+    def test_role_assignment_ends_existing_customer_sessions(self):
+        client = Client()
+        client.force_login(self.customer)
+        call_command("set_staff_role", str(self.customer.pk), "orders", stdout=io.StringIO())
+        self.assertNotIn("_auth_user_id", client.session)
+
+    def test_integration_report_confirms_tv1_tv3_apps_are_ready(self):
         output = io.StringIO()
-        with self.assertRaises(CommandError):
-            call_command("tv2_integration_report", "--strict", stdout=output)
-        self.assertIn("PENDING catalog", output.getvalue())
+        call_command("tv2_integration_report", "--strict", stdout=output)
+        self.assertNotIn("PENDING", output.getvalue())
 
     def test_counter_keys_hide_usernames_and_ips(self):
         reserve_attempts("private_staff", "192.0.2.3")
@@ -539,7 +559,7 @@ class OperationalTests(MFATestBase):
         for user, delta in ((self.staff, -1), (self.other_staff, 10)):
             TOTPEnrollmentGrant.objects.create(user=user, expires_at=timezone.now() + timedelta(minutes=delta))
         call_command("cleanup_mfa_attempts", stdout=io.StringIO())
-        self.assertEqual(AuthenticationAttempt.objects.count(), 1)
+        self.assertEqual(AuthenticationAttempt.objects.count(), len(reservations) - 1)
         self.assertEqual(list(TOTPEnrollmentGrant.objects.values_list('user_id', flat=True)), [self.other_staff.pk])
 
     def test_audit_logs_do_not_contain_credentials(self):
@@ -581,9 +601,16 @@ class AdminSettingsTests(SimpleTestCase):
     def test_accepts_private_path_from_environment(self):
         self.assertEqual(admin_url_from_env({"DJANGO_ADMIN_URL": "private-console-749a/"}, production=True), "private-console-749a/")
 
-    def test_missing_tv3_apps_does_not_register_fake_models(self):
+    def test_register_shop_admin_registers_real_models(self):
         site = admin.AdminSite()
         register_shop_admin(site)
+        self.assertEqual({model._meta.label for model in site._registry},
+                         {"catalog.Category", "catalog.Product", "orders.Order"})
+
+    def test_missing_tv3_apps_does_not_register_fake_models(self):
+        site = admin.AdminSite()
+        with mock.patch("mfa.shop_admin.apps.is_installed", return_value=False):
+            register_shop_admin(site)
         self.assertEqual(site._registry, {})
 
 
@@ -602,7 +629,8 @@ class OrderAdminContractTests(SimpleTestCase):
             self.queryset.order_by.return_value.iterator.return_value = iter([SimpleNamespace(pk=7)])
             with mock.patch.dict(sys.modules, {"orders.services": self.module}), mock.patch.object(self.model_admin, "message_user"):
                 getattr(self.model_admin, action)(self.request, self.queryset)
-            self.module.transition_order.assert_called_with(order_id=7, actor=self.request.user, target_status=status)
+            self.module.transition_order.assert_called_with(order_id=7, actor=self.request.user, target_status=status,
+                                                            request=self.request)
 
     def test_invalid_transition_reported_without_direct_update(self):
         self.module.transition_order.side_effect = ValidationError("Invalid transition")

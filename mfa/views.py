@@ -88,8 +88,14 @@ def admin_login(request, site, extra_context=None):
             # A submitted next URL must never take a staff session outside the admin.
             return redirect(f"{site.name}:index")
         blocked = not key or (device is not None and not totp_key)
-        record_event(None, "mfa_login_blocked" if blocked else "mfa_login_failed",
-                     request=request)
+        if device is not None and totp_key:
+            # Password was right but the code was wrong: record which account (by id only).
+            record_event(None, "mfa_code_failed", "User", user.pk, request=request)
+        elif device is not None:
+            record_event(None, "mfa_login_blocked", "User", user.pk, request=request)
+        else:
+            record_event(None, "mfa_login_blocked" if blocked else "mfa_login_failed",
+                         request=request)
         form = _error_form(AdminLoginForm)  # identical errors for unknown, disabled, locked or malformed credentials
     return render(request, "mfa/login.html", _context(site, request, form=form, title="Đăng nhập quản trị"))
 

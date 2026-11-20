@@ -1,4 +1,6 @@
+from django import forms
 from django.contrib import admin
+from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import Group
@@ -6,11 +8,43 @@ from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
 
+from accounts.validators import USERNAME_HELP, validate_username
+
 from .events import record_event
+
+
+class _ASCIIUsernameMixin:
+    """SR-08 also applies to accounts created or renamed in the admin."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "username" in self.fields:
+            self.fields["username"].validators = [validate_username]
+            self.fields["username"].help_text = USERNAME_HELP
+
+    def clean_username(self):
+        username = self.cleaned_data["username"].strip()
+        validate_username(username)
+        others = get_user_model().objects.filter(username__iexact=username)
+        if self.instance.pk is not None:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise forms.ValidationError("Tên đăng nhập đã được sử dụng.", code="duplicate_username")
+        return username
+
+
+class SecureUserCreationForm(_ASCIIUsernameMixin, AdminUserCreationForm):
+    pass
+
+
+class SecureUserChangeForm(_ASCIIUsernameMixin, UserChangeForm):
+    pass
 
 
 class SecureUserAdmin(UserAdmin):
     actions = None
+    add_form = SecureUserCreationForm
+    form = SecureUserChangeForm
 
     def get_queryset(self, request):
         queryset = super().get_queryset(request)
