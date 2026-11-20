@@ -21,7 +21,7 @@ from dbsec.crypto import decrypt_text, encrypt_text
 from dbsec.privileges import FORBIDDEN, runtime_grants
 from mfa.events import record_event
 from mfa.forms import CustomerAuthenticationForm
-from mfa.models import AuthenticationAttempt, TOTPDevice
+from mfa.models import AuthenticationAttempt, TOTPDevice, TOTPEnrollmentGrant
 from mfa.services import (MFA_SESSION_KEY, PENDING_SESSION_KEY, bucket_key, consume_code,
                           mark_verified, reserve_attempts)
 from mfa.shop_admin import OrderAdmin, register_shop_admin
@@ -536,8 +536,11 @@ class OperationalTests(MFATestBase):
         reservations = reserve_attempts("staff", "192.0.2.5")
         AuthenticationAttempt.objects.filter(key=reservations[-1][0]).update(
             window_started=timezone.now() - timedelta(minutes=16))
+        for user, delta in ((self.staff, -1), (self.other_staff, 10)):
+            TOTPEnrollmentGrant.objects.create(user=user, expires_at=timezone.now() + timedelta(minutes=delta))
         call_command("cleanup_mfa_attempts", stdout=io.StringIO())
         self.assertEqual(AuthenticationAttempt.objects.count(), 1)
+        self.assertEqual(list(TOTPEnrollmentGrant.objects.values_list('user_id', flat=True)), [self.other_staff.pk])
 
     def test_audit_logs_do_not_contain_credentials(self):
         with self.assertLogs("security.mfa", level="INFO") as logs:
@@ -552,7 +555,7 @@ class OperationalTests(MFATestBase):
         module.record_event = mock.Mock()
         with mock.patch("mfa.events.apps.is_installed", return_value=True), mock.patch.dict(sys.modules, {"audit.services": module}):
             record_event(self.staff, "mfa_test", object_id=self.device.pk)
-        module.record_event.assert_called_once_with(None, "mfa_test", actor=self.staff, username="",
+        module.record_event.assert_called_once_with(None, "mfa_test", actor=self.staff,
                                                     object_type="TOTPDevice", object_id=self.device.pk)
 
     def test_mfa_runtime_tables_have_no_ddl_or_grant_option(self):
@@ -561,6 +564,11 @@ class OperationalTests(MFATestBase):
 
 
 class AdminSettingsTests(SimpleTestCase):
+    def test_shop_models_registered(self):
+        for label in ("catalog.Category", "catalog.Product", "orders.Order"):
+            with self.subTest(model=label):
+                self.assertIn(label, {model._meta.label for model in admin.site._registry})
+
     def test_production_requires_admin_path(self):
         with self.assertRaises(ImproperlyConfigured):
             admin_url_from_env({}, production=True)

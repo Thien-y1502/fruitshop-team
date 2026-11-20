@@ -68,7 +68,7 @@ class SecureUserAdmin(UserAdmin):
             user_id=request.user.pk, content_type_id=ContentType.objects.get_for_model(obj).pk,
             object_id=str(obj.pk), object_repr=f"Tài khoản #{obj.pk}", action_flag=flag, change_message=message,
         )
-        record_event(request.user, "admin_user_added" if flag == ADDITION else "admin_user_changed", "User", obj.pk)
+        record_event(request.user, "admin_user_added" if flag == ADDITION else "admin_user_changed", "User", obj.pk, request=request)
         return entry
 
     def log_addition(self, request, obj, message):
