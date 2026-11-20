@@ -107,6 +107,7 @@
 
         {% csrf_token %}
         {{ form.checkout_key }}
+        {{ form.cart_version }}
 
         {% if snapshot %}
             {% if snapshot.items and not snapshot.has_unavailable_items %}

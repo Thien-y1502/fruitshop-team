@@ -68,7 +68,7 @@ class DastOfflineTests(unittest.TestCase):
                 dast.path(value)
 
     def test_config_bounds_rate_budget_timeout(self):
-        for key, value in (("interval", 0), ("interval", 11), ("request_budget", 121), ("timeout", 0)):
+        for key, value in (("interval", 0), ("interval", 11), ("request_budget", 201), ("timeout", 0)):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 dast.validate_config({**config(), key: value})
 
@@ -321,7 +321,7 @@ class DastOfflineTests(unittest.TestCase):
                                           "DAST_B_USER": "dast_b", "DAST_B_PASSWORD": "FIXTURE_B"}):
             report = dast.Scanner(value, site, mutations=True).run(dry_run=False)
         business = [r for r in report["checks"] if r["id"].startswith("B")]
-        self.assertEqual(len(business), 10)
+        self.assertEqual(len(business), 11)
         self.assertTrue(all(r["status"] == "PASS" for r in business), business)
         self.assertEqual((site.created, site.refunded), (1, 1))
         self.assertNotIn("KEY", json.dumps(report))
@@ -365,6 +365,84 @@ class DastOfflineTests(unittest.TestCase):
             with self.assertRaises(dast.Blocked):
                 scanner.spoof_login("X-Forwarded-For")
         self.assertEqual(sum(r[0] == "POST" for r in transport.requests), 1)
+
+
+class DastReviewTests(unittest.TestCase):
+    """Review 20/11: temporary accounts, fixation, forged IP read-back, cleanup proof, exit code."""
+
+    CSRF = b'<form method="post"><input name="csrfmiddlewaretoken" value="TOKEN"></form>'
+
+    def test_register_needs_mutations_and_sends_only_username_and_password(self):
+        transport = FakeTransport(dast.Response(302, [], self.CSRF))
+        with self.assertRaises(dast.Blocked):
+            dast.Scanner(config(), transport).register("A")
+        transport = FakeTransport(dast.Response(200, [], self.CSRF))
+        scanner = dast.Scanner(config(), transport, mutations=True)
+        transport.response = dast.Response(200, [], self.CSRF)
+        with mock.patch.object(scanner, "request", side_effect=[
+                dast.Response(200, [], self.CSRF), dast.Response(302, [])]) as request:
+            username, password = scanner.register("A")
+        self.assertTrue(username.startswith("dast_"))
+        self.assertGreaterEqual(len(password), 24)
+        sent = request.call_args_list[1].kwargs["data"]
+        self.assertEqual(set(sent), {"username", "password1", "password2", "csrfmiddlewaretoken"})
+        report = dast.Scanner(config(), FakeTransport()).run()
+        self.assertNotIn(password, json.dumps(report))
+
+    def test_fixation_probe_plants_cookie_before_login(self):
+        scanner = dast.Scanner({**config(), "register_accounts": True}, FakeTransport(), mutations=True)
+        scanner.generated["A"] = ("dast_abc", "pw")
+        responses = [dast.Response(200, [], self.CSRF),
+                     dast.Response(302, [("Set-Cookie", "__Host-sessionid=NEW; Secure; HttpOnly; Path=/")]),
+                     dast.Response(200, [])]
+        with mock.patch.object(scanner.transport, "request", side_effect=responses) as request:
+            session = scanner.login("A")
+        self.assertTrue(session["before"].startswith("fixation"))
+        self.assertEqual(scanner.session_value(session), "NEW")
+        login_post = request.call_args_list[1]
+        self.assertIn(session["before"], login_post.kwargs["headers"]["Cookie"])
+        self.assertEqual(login_post.kwargs["headers"]["X-Forwarded-For"], dast.SPOOF_XFF)
+
+    def test_forged_ip_is_detected_in_dashboard(self):
+        scanner = dast.Scanner(config(), FakeTransport())
+        scanner.sessions["A"] = {"cookies": SimpleCookie("__Host-sessionid=A"), "before": "x"}
+        honest = dast.Response(200, [], b"<td>203.0.113.9</td>")
+        forged = dast.Response(200, [], ("<td>%s</td>" % dast.SPOOF_XFF).encode())
+        with mock.patch.object(scanner.transport, "request", return_value=honest):
+            self.assertTrue(scanner.spoof_ip("X-Forwarded-For"))
+        with mock.patch.object(scanner.transport, "request", return_value=forged):
+            self.assertFalse(scanner.spoof_ip("X-Forwarded-For"))
+
+    def test_cleanup_proof_requires_every_login_to_fail(self):
+        scanner = dast.Scanner(config(), FakeTransport())
+        scanner.generated = {"A": ("dast_a", "pa"), "B": ("dast_b", "pb")}
+        refused = [dast.Response(200, [], self.CSRF), dast.Response(200, []), dast.Response(302, [])] * 2
+        with mock.patch.object(scanner.transport, "request", side_effect=refused):
+            self.assertTrue(scanner.verify_deactivated())
+        still_active = [dast.Response(200, [], self.CSRF), dast.Response(302, []),
+                        dast.Response(200, [], self.CSRF), dast.Response(200, []), dast.Response(302, [])]
+        with mock.patch.object(scanner.transport, "request", side_effect=still_active):
+            self.assertFalse(scanner.verify_deactivated())
+
+    def test_complete_pass_needs_no_fail_and_no_skip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source, output = Path(temp) / "config.json", Path(temp) / "report.json"
+            source.write_text(json.dumps(config()), encoding="utf-8")
+            for counts, expected in (({"PASS": 88, "FAIL": 0, "SKIP": 0}, 0), ({"PASS": 87, "FAIL": 0, "SKIP": 1}, 2),
+                                     ({"PASS": 87, "FAIL": 1, "SKIP": 0}, 1)):
+                fake = {"checks": [], "counts": counts}
+                with self.subTest(counts=counts), mock.patch.object(dast, "Transport"), \
+                        mock.patch.object(dast.Scanner, "run", return_value=fake), redirect_stdout(io.StringIO()):
+                    code = dast.main(["--config", str(source), "--output", str(output), "--execute",
+                                      "--confirm-staging", config()["origin"]])
+                self.assertEqual(code, expected)
+
+    def test_register_flag_requires_mutation_flag(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "config.json"
+            source.write_text(json.dumps(config()), encoding="utf-8")
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                dast.main(["--config", str(source), "--output", str(Path(temp) / "o.json"), "--register-accounts"])
 
 
 if __name__ == "__main__":

@@ -2,8 +2,15 @@
 
 Default is offline dry-run. Network needs an explicit staging authorization file
 and --execute --confirm-staging ORIGIN. Mutations additionally need disposable
-fixtures and --allow-mutations. No automatic account creation or deactivation.
-Never use a PASS in this report as evidence of database grants or concurrency.
+fixtures and --allow-mutations.
+
+With --register-accounts (needs --allow-mutations) two temporary customers
+"dast_<random>" are registered through the real form. Their passwords exist only
+in memory. With --await-cleanup-file the run then waits until the team has run
+``manage.py deactivate_test_accounts --prefix dast_`` and created that file, and
+proves the accounts can no longer log in (AU09). No password guessing is done:
+the IP-spoofing checks use one successful login and read back the IP the server
+recorded. Never use a PASS here as evidence of database grants or concurrency.
 """
 from __future__ import annotations
 
@@ -18,6 +25,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import ssl
 import time
@@ -26,7 +34,9 @@ import warnings
 
 
 MAX_BODY = 262144
-MAX_REQUESTS = 120
+MAX_REQUESTS = 200
+SPOOF_XFF = "192.0.2.99"
+SPOOF_APPENGINE = "198.51.100.77"
 
 
 class Blocked(Exception):
@@ -122,13 +132,13 @@ def validate_config(config):
         raise ValueError("Explicit staging authorization for this exact origin is required")
     if target in config.get("production_origins", []):
         raise ValueError("Target is declared production")
-    for key in ("login_path", "logout_path", "catalog_path", "static_path"):
+    for key in ("login_path", "logout_path", "catalog_path", "static_path", "register_path", "dashboard_path"):
         if key in config:
             path(config[key])
     if not 0.5 <= config.get("interval", 1.0) <= 10:
         raise ValueError("Request interval must be 0.5 to 10 seconds")
     if not 1 <= config.get("request_budget", MAX_REQUESTS) <= MAX_REQUESTS:
-        raise ValueError("Request budget must be 1 to 120")
+        raise ValueError(f"Request budget must be 1 to {MAX_REQUESTS}")
     if not 1 <= config.get("timeout", 10) <= 20:
         raise ValueError("Timeout must be 1 to 20 seconds")
     for account in config.get("accounts", {}).values():
@@ -214,6 +224,10 @@ def checks():
         ("H18", "CSP restricts base URI", "csp_base"),
         ("H19", "CSP restricts form action", "csp_form"),
         ("H20", "Static assets have MIME sniffing protection", "static_nosniff"),
+        ("H21", "Static assets have CSP default-src 'none'", "static_csp"),
+        ("H22", "Static assets have clickjacking protection", "static_frame"),
+        ("H23", "Static assets limit cross-origin use (CORP)", "static_corp"),
+        ("H24", "Server header does not reveal a version", "server_version"),
     ):
         items.append(Check(code, description, "header", value))
     for code, name in (("CK01", "Secure"), ("CK02", "HttpOnly"), ("CK03", "SameSite"), ("CK04", "HostPrefix")):
@@ -225,13 +239,15 @@ def checks():
               Check("AU06", "Login rotates session identifier", "rotation"),
               Check("AU07", "Logout refuses GET", "logout_method"),
               Check("AU08", "Logout invalidates authenticated access", "logout"),
-              Check("AU09", "Temporary account deactivation verified by team", "cleanup"),
-              Check("AU10", "Prelocked fixture cannot bypass lockout with X-Forwarded-For", "spoof_login", "X-Forwarded-For"),
-              Check("AU11", "Prelocked fixture cannot bypass lockout with X-AppEngine-User-IP", "spoof_login", "X-AppEngine-User-IP")]
-    for code, page in (("CS01", "cart/add"), ("CS02", "checkout/place"), ("CS03", "orders/{order}/cancel")):
+              Check("AU09", "Temporary accounts deactivated: login refused afterwards", "cleanup"),
+              Check("AU10", "Forged X-Forwarded-For is not recorded as client IP", "spoof_ip", "X-Forwarded-For"),
+              Check("AU11", "Forged X-AppEngine-User-IP is not recorded as client IP", "spoof_ip", "X-AppEngine-User-IP")]
+    for code, page in (("CS01", "cart/add"), ("CS02", "checkout/place"), ("CS03", "orders/{order}/cancel"),
+                       ("CS04", "cart/items/{item}/quantity"), ("CS05", "cart/items/{item}/remove"),
+                       ("CS06", "accounts/logout")):
         items.append(Check(code, "Missing CSRF rejected: " + page, "csrf", page))
     for code, value in (("IN01", "0"), ("IN02", "-1"), ("IN03", "101"), ("IN04", "1.5"),
-                        ("IN05", "true"), ("IN06", "1e0"), ("IN07", "\u0661")):
+                        ("IN05", "true"), ("IN06", "1e0"), ("IN07", "\u0661"), ("IN12", str(10**30))):
         items.append(Check(code, "Reject quantity " + value, "quantity", value))
     for code, value in (("IN08", "0"), ("IN09", "-1"), ("IN10", str(2**63)), ("IN11", "1 OR 1=1")):
         items.append(Check(code, "Reject invalid receipt ID " + value, "bad_id", value))
@@ -256,7 +272,8 @@ def checks():
               Check("B07", "Cancel test Order succeeds", "cancel"),
               Check("B08", "Repeated cancellation is idempotent at HTTP level", "cancel_again"),
               Check("B09", "B cannot update A CartItem", "idor_item"),
-              Check("B10", "B cannot remove A CartItem", "idor_item_remove")]
+              Check("B10", "B cannot remove A CartItem", "idor_item_remove"),
+              Check("B11", "B cannot read A checkout receipt", "idor_receipt")]
     return items
 
 
@@ -274,6 +291,8 @@ class Scanner:
         self.key = None
         self.cleanup = "not_started"
         self.last_observation = {}
+        self.generated = {}
+        self.deactivation = "BLOCKED: requires team verification"
 
     def request(self, method, target, *, session=None, data=None, headers=None, plain=False, context=None):
         sent = dict(headers or {})
@@ -297,11 +316,31 @@ class Scanner:
             raise Blocked("Approved target homepage unavailable")
         return self.cache["home"]
 
-    def login(self, alias):
-        if alias in self.sessions:
-            return self.sessions[alias]
-        if alias in self.login_attempted:
-            raise Blocked("Login already attempted once for this fixture; no password retries")
+    def register(self, alias):
+        """Create one temporary customer through the real registration form (FR-02)."""
+        if alias in self.generated:
+            return self.generated[alias]
+        if not self.mutations:
+            raise Blocked("Registering temporary accounts needs --allow-mutations")
+        username, password = "dast_" + secrets.token_hex(6), secrets.token_urlsafe(24)
+        session = {"cookies": SimpleCookie()}
+        register_path = self.config.get("register_path", "/accounts/register/")
+        page = self.request("GET", register_path, session=session)
+        form = next((f for f in Forms(page.body).forms if "csrfmiddlewaretoken" in f["fields"]), None)
+        if not form:
+            raise Blocked("Real registration form/CSRF token unavailable")
+        response = self.request("POST", register_path, session=session,
+                                headers={"Referer": self.config["origin"] + register_path},
+                                data={"username": username, "password1": password, "password2": password,
+                                      "csrfmiddlewaretoken": form["fields"]["csrfmiddlewaretoken"]})
+        if response.status != 302:
+            raise Blocked("Temporary account registration was refused")
+        self.generated[alias] = (username, password)
+        return self.generated[alias]
+
+    def credentials(self, alias):
+        if self.config.get("register_accounts"):
+            return self.register(alias)
         credentials = self.config.get("accounts", {}).get(alias)
         if not credentials:
             raise Blocked("Designated test account is not configured")
@@ -311,15 +350,31 @@ class Scanner:
         for other_alias, other in self.config.get("accounts", {}).items():
             if other_alias != alias and os.environ.get(other["username_env"]) == username:
                 raise Blocked("A/B fixture accounts must be distinct")
+        return username, password
+
+    def login(self, alias):
+        if alias in self.sessions:
+            return self.sessions[alias]
+        if alias in self.login_attempted:
+            raise Blocked("Login already attempted once for this fixture; no password retries")
+        username, password = self.credentials(alias)
         session = {"cookies": SimpleCookie(), "before": ""}
         login_path = self.config.get("login_path", "/accounts/login/")
         page = self.request("GET", login_path, session=session)
         form = next((f for f in Forms(page.body).forms if "csrfmiddlewaretoken" in f["fields"]), None)
         if not form:
             raise Blocked("Real login form/CSRF token unavailable")
+        # Session fixation probe: plant an attacker-chosen session ID before logging in (SR-15).
+        if not self.session_value(session):
+            session["cookies"][self.config.get("session_cookie", "__Host-sessionid")] = (
+                "fixation" + secrets.token_hex(16))
         session["before"] = self.session_value(session)
         self.login_attempted.add(alias)
-        response = self.request("POST", login_path, session=session, headers={"Referer": self.config["origin"] + login_path},
+        headers = {"Referer": self.config["origin"] + login_path}
+        if alias == "A":
+            # One real login carrying forged client-IP headers; AU10/AU11 read back what was recorded.
+            headers.update({"X-Forwarded-For": SPOOF_XFF, "X-AppEngine-User-IP": SPOOF_APPENGINE})
+        response = self.request("POST", login_path, session=session, headers=headers,
                                 data={"username": username, "password": password, "csrfmiddlewaretoken": form["fields"]["csrfmiddlewaretoken"]})
         if response.status != 302:
             raise Blocked("Real test account login failed; no password retries")
@@ -327,6 +382,63 @@ class Scanner:
             raise Blocked("Authenticated cart unavailable; login not proven")
         self.sessions[alias] = session
         return session
+
+    def planted_session_rejected(self, session):
+        planted = {"cookies": SimpleCookie()}
+        planted["cookies"][self.config.get("session_cookie", "__Host-sessionid")] = session["before"]
+        return self.request("GET", "/cart/", session=planted).status == 302
+
+    def spoof_ip(self, header):
+        """The dashboard lists the IP recorded for the login; it must not be the forged value."""
+        session = self.login("A")
+        page = self.request("GET", self.config.get("dashboard_path", "/accounts/"), session=session)
+        if page.status != 200:
+            raise Blocked("Account dashboard unavailable")
+        forged = SPOOF_XFF if header == "X-Forwarded-For" else SPOOF_APPENGINE
+        recorded = re.findall(rb"<td>\s*([0-9a-fA-F:.]{3,45})\s*</td>", page.body)
+        self.last_observation = {"status_code": page.status, "ip_rows": len(recorded)}
+        return bool(recorded) and forged.encode() not in page.body
+
+    def verify_deactivated(self):
+        """AU09: every generated account must be refused after the team's deactivation job."""
+        if not self.generated:
+            raise Blocked("No temporary accounts were registered by this run")
+        refused = 0
+        login_path = self.config.get("login_path", "/accounts/login/")
+        for username, password in self.generated.values():
+            session = {"cookies": SimpleCookie()}
+            page = self.request("GET", login_path, session=session)
+            form = next((f for f in Forms(page.body).forms if "csrfmiddlewaretoken" in f["fields"]), None)
+            if not form:
+                raise Blocked("Real login form/CSRF token unavailable")
+            response = self.request("POST", login_path, session=session,
+                                    headers={"Referer": self.config["origin"] + login_path},
+                                    data={"username": username, "password": password,
+                                          "csrfmiddlewaretoken": form["fields"]["csrfmiddlewaretoken"]})
+            if response.status != 302 and self.request("GET", "/cart/", session=session).status == 302:
+                refused += 1
+        self.last_observation = {"accounts": len(self.generated), "refused": refused}
+        return refused == len(self.generated)
+
+    def await_cleanup(self, check):
+        """Wait for the team's deactivation job (signalled by a file), then prove the logins fail."""
+        marker = Path(self.config["await_cleanup_file"])
+        deadline = time.monotonic() + self.config.get("await_seconds", 900)
+        print(f"CLEANUP: run 'manage.py deactivate_test_accounts --prefix dast_' then create {marker}", flush=True)
+        while not marker.exists():
+            if time.monotonic() > deadline:
+                return Result(check.id, check.description, "SKIP", "BLOCKED: deactivation not signalled in time")
+            time.sleep(5)
+        try:
+            success = self.verify_deactivated()
+        except Blocked as error:
+            return Result(check.id, check.description, "SKIP", "BLOCKED: " + str(error))
+        except (OSError, ValueError, http.client.HTTPException):
+            return Result(check.id, check.description, "FAIL", "Transport/configuration failure (details withheld)")
+        self.deactivation = "Verified: temporary accounts refused after deactivation" if success else "FAILED"
+        return Result(check.id, check.description, "PASS" if success else "FAIL",
+                      "Observed expected boundary" if success else "Expected boundary not observed",
+                      {**self.last_observation, "condition_satisfied": bool(success)})
 
     def spoof_login(self, header):
         # Do not generate failures to reach a threshold. TV1 must provision a
@@ -402,29 +514,46 @@ class Scanner:
             return
         self.add()
         review = self.request("GET", "/checkout/", session=self.login("A"))
-        self.key = next((f["fields"]["checkout_key"] for f in Forms(review.body).forms if "checkout_key" in f["fields"]), None)
+        form = next((f["fields"] for f in Forms(review.body).forms if "checkout_key" in f["fields"]), {})
+        self.key = form.get("checkout_key")
         if not self.key:
             raise Blocked("Real checkout key is missing")
         # The supplied price/total must never select the amount charged.
-        response = self.post("/checkout/place/", {"checkout_key": self.key, "price": "0", "total": "0", "quantity": "100"})
+        data = {"checkout_key": self.key, "price": "0", "total": "0", "quantity": "100"}
+        if form.get("cart_version"):
+            data["cart_version"] = form["cart_version"]
+        response = self.post("/checkout/place/", data)
         match = re.fullmatch(r"/checkout/receipt/([0-9]+)/", response.header("Location"))
         if response.status != 303 or not match:
             raise Blocked("Checkout not confirmed; retry/manual reconciliation must use the same key")
         self.order_id = match.group(1)
         self.cleanup = "BLOCKED: test Order must be cancelled"
 
+    def static_check(self, name):
+        target = self.config.get("static_path")
+        if not target:
+            raise Blocked("TV4 must supply a real static asset path")
+        value = self.request("GET", target)
+        csp = value.header("Content-Security-Policy").lower()
+        return value.status == 200 and {
+            "static_nosniff": value.header("X-Content-Type-Options").lower() == "nosniff",
+            "static_csp": "default-src 'none'" in csp,
+            "static_frame": value.header("X-Frame-Options").upper() == "DENY",
+            "static_corp": value.header("Cross-Origin-Resource-Policy").lower() == "same-origin",
+        }[name]
+
     def header_check(self, name):
         response = self.home()
+        # Evidence must describe the response that was judged, not the previous request.
+        self.last_observation = {"method": "GET", "status_code": response.status, "body_bytes": len(response.body)}
         csp = response.header("Content-Security-Policy").lower()
         directives = {parts[0]: parts[1:] for section in csp.split(";") if (parts := section.strip().split())}
         hsts = response.header("Strict-Transport-Security").lower()
         policies = response.header("Permissions-Policy").lower()
-        if name == "static_nosniff":
-            target = self.config.get("static_path")
-            if not target:
-                raise Blocked("TV4 must supply a real static asset path")
-            value = self.request("GET", target)
-            return value.status == 200 and value.header("X-Content-Type-Options").lower() == "nosniff"
+        if name.startswith("static_"):
+            return self.static_check(name)
+        if name == "server_version":
+            return not re.search(r"[0-9/]", response.header("Server"))
         rules = {
             "hsts": bool((m := re.search(r"max-age=(\d+)", hsts)) and int(m[1]) >= 31536000),
             "hsts_subdomains": "includesubdomains" in hsts,
@@ -460,6 +589,12 @@ class Scanner:
                 warnings.simplefilter("ignore", DeprecationWarning)
                 context = ssl.create_default_context()
                 context.minimum_version = context.maximum_version = getattr(ssl.TLSVersion, value)
+                try:
+                    # OpenSSL 3 drops TLS 1.0/1.1 ciphers at the default level, so the client
+                    # would fail before the server can answer. Level 0 lets the server decide.
+                    context.set_ciphers("DEFAULT:@SECLEVEL=0")
+                except ssl.SSLError:
+                    pass
             try:
                 self.request("GET", "/", context=context)
             except ssl.SSLError as error:
@@ -484,9 +619,12 @@ class Scanner:
             session = self.login("A")
             if not session["before"]:
                 raise Blocked("No pre-login session cookie: fixation rotation not observable")
-            return bool(self.session_value(session)) and self.session_value(session) != session["before"]
+            return (bool(self.session_value(session)) and self.session_value(session) != session["before"]
+                    and self.planted_session_rejected(session))
         if action == "spoof_login":
             return self.spoof_login(value)
+        if action == "spoof_ip":
+            return self.spoof_ip(value)
         if action == "cookie":
             cookies = self.login("A")["cookies"]
             pairs = [(k, v) for k, v in cookies.items() if k.endswith("sessionid")]
@@ -499,7 +637,8 @@ class Scanner:
         if action in {"logout", "cleanup"}:
             # Logout is last: it must not invalidate the session before business probes.
             if action == "cleanup":
-                raise Blocked("Team must deactivate pre-provisioned test accounts and verify login rejection; no safe deactivation API supplied")
+                raise Blocked("Team must deactivate the temporary accounts first (run with --register-accounts "
+                              "and --await-cleanup-file)")
             response = self.post(self.config.get("logout_path", "/accounts/logout/"))
             return response.status == 302 and self.request("GET", "/orders/", session=self.sessions["A"]).status == 302
         if action == "logout_method":
@@ -508,6 +647,9 @@ class Scanner:
             if "{order}" in value:
                 self.checkout()
                 value = value.replace("{order}", self.order_id)
+            if "{item}" in value:
+                self.add()
+                value = value.replace("{item}", self.item_id)
             return self.post("/" + value + "/", csrf=False).status == 403
         if action == "quantity":
             fixtures = self.fixtures()
@@ -549,6 +691,8 @@ class Scanner:
             return self.request("GET", f"/orders/{self.order_id}/", session=self.login("B")).status == 404
         if action == "idor_cancel":
             return self.post(f"/orders/{self.order_id}/cancel/", alias="B").status == 404
+        if action == "idor_receipt":
+            return self.request("GET", f"/checkout/receipt/{self.order_id}/", session=self.login("B")).status == 404
         if action == "server_total":
             expected = self.config.get("fixtures", {}).get("expected_total")
             if not isinstance(expected, str) or not re.fullmatch(r"[0-9]{1,10}\.00", expected):
@@ -570,9 +714,21 @@ class Scanner:
 
     def run(self, *, dry_run=True):
         results = []
-        # Item IDOR before checkout; logout after all stateful probes.
-        ordered = sorted(checks(), key=lambda c: 2 if c.action == "logout" else (0 if c.action in {"idor_item", "idor_item_remove"} else 1))
+        # Item IDOR and item CSRF before checkout (checkout empties the cart);
+        # logout after all stateful probes; account cleanup verification last.
+        def phase(check):
+            if check.action == "cleanup":
+                return 3
+            if check.action == "logout":
+                return 2
+            if check.action in {"idor_item", "idor_item_remove"} or "{item}" in check.value:
+                return 0
+            return 1
+        ordered = sorted(checks(), key=phase)
         for check in ordered:
+            if check.action == "cleanup" and not dry_run and self.config.get("await_cleanup_file"):
+                results.append(self.await_cleanup(check))
+                continue
             if dry_run:
                 results.append(Result(check.id, check.description, "SKIP", "DRY-RUN: no requests sent"))
                 continue
@@ -604,9 +760,10 @@ class Scanner:
         return {"schema": 1, "origin": self.config["origin"], "dry_run": dry_run,
                 "timestamp": datetime.now(timezone.utc).isoformat(), "checks": [asdict(row) for row in results],
                 "counts": {state: sum(r.status == state for r in results) for state in ("PASS", "FAIL", "SKIP")},
-                "cleanup": self.cleanup, "account_deactivation": "BLOCKED: requires team verification",
+                "cleanup": self.cleanup, "account_deactivation": self.deactivation,
+                "temporary_accounts": {"count": len(self.generated), "prefix": "dast_" if self.generated else ""},
                 "limitations": ["HTTP observations do not prove stock, Audit DB, MySQL grants or concurrency",
-                                "No accounts created automatically; fixture accounts must be deactivated externally"]}
+                                "Temporary accounts are deactivated by the team's job, never deleted"]}
 
 
 def main(argv=None):
@@ -617,11 +774,20 @@ def main(argv=None):
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--confirm-staging")
     parser.add_argument("--allow-mutations", action="store_true")
+    parser.add_argument("--register-accounts", action="store_true",
+                        help="register two temporary dast_ customers (needs --allow-mutations)")
+    parser.add_argument("--await-cleanup-file", type=Path,
+                        help="after the checks, wait for this file, then verify the accounts are deactivated")
     args = parser.parse_args(argv)
     if args.dry_run and args.execute:
         parser.error("Choose dry-run or execute, not both")
+    if args.register_accounts and not args.allow_mutations:
+        parser.error("--register-accounts needs --allow-mutations")
     try:
         config = validate_config(json.loads(args.config.read_text(encoding="utf-8")))
+        config["register_accounts"] = bool(args.register_accounts)
+        if args.await_cleanup_file:
+            config["await_cleanup_file"] = str(args.await_cleanup_file)
         dry_run = not args.execute
         if not dry_run and args.confirm_staging != config["origin"]:
             raise ValueError("--confirm-staging must match the exact authorized origin")
@@ -633,8 +799,10 @@ def main(argv=None):
         parser.error("Invalid/blocked staging configuration; no sensitive details printed")
     for row in report["checks"]:
         print(row["id"], row["status"], row["description"], "-", row["reason"])
-    # A report with SKIP/BLOCKED is never accepted as a complete DAST PASS.
-    return 0 if dry_run else (1 if report["counts"]["FAIL"] else 2)
+    # Only 0 FAIL and 0 SKIP is a complete DAST PASS (exit 0).
+    if dry_run:
+        return 0
+    return 1 if report["counts"]["FAIL"] else (2 if report["counts"]["SKIP"] else 0)
 
 
 if __name__ == "__main__":
