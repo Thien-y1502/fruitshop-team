@@ -72,8 +72,9 @@ jobs:
           docker run -d --name mysql -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD="ci-root-$GITHUB_RUN_ID-not-secret" \
             -v "$CERTS":/certs:ro mysql:8.4 --ssl-ca=/certs/ca.pem --ssl-cert=/certs/server-cert.pem \
             --ssl-key=/certs/server-key.pem --require-secure-transport=ON --local-infile=OFF
-          for i in $(seq 1 60); do
-            docker exec mysql mysqladmin ping -uroot -p"ci-root-$GITHUB_RUN_ID-not-secret" --silent && break
+          for i in $(seq 1 90); do
+            # ping also succeeds against the temporary init server; wait for a real root login.
+            docker exec mysql mysql -uroot -p"ci-root-$GITHUB_RUN_ID-not-secret" -e "SELECT 1" >/dev/null 2>&1 && break
             sleep 2
           done
       - name: Create the migration account and the runtime account (no privileges yet)
