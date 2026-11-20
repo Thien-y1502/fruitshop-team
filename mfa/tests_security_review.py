@@ -143,7 +143,7 @@ class EnrollmentAuthorizationTests(MFATestBase):
     def test_invalid_token_start_is_audited_with_request_context(self):
         self.start("wrong-token")
         event = AuditEvent.objects.filter(event="mfa_enrollment_failed").latest("pk")
-        self.assertEqual(event.username, self.other_staff.username)
+        self.assertEqual(event.username, "")
         self.assertEqual(event.ip_address, "127.0.0.1")
 
 
@@ -260,7 +260,7 @@ class AuditContextReviewTests(MFATestBase):
         self.assertEqual(events.count(), 6)
         self.assertEqual(events.filter(event="mfa_login_blocked").count(), 1)
         for event in events:
-            self.assertEqual(event.username, "staff")
+            self.assertEqual(event.username, "")
             self.assertEqual(event.ip_address, "192.0.2.8")
             self.assertEqual(event.user_agent, "ReviewBrowser/1.0")
             self.assertIsNone(event.actor_id)
@@ -280,6 +280,7 @@ class AuditContextReviewTests(MFATestBase):
                 "username": "fake\nINFO forged", "password": PASSWORD, "code": "123456",
             }, HTTP_USER_AGENT="Browser\r\nforged" + "x" * 600)
         message = logs.records[0].getMessage()
+        self.assertNotIn("fake", message)
         self.assertNotIn("\n", message)
         self.assertNotIn("\r", message)
         self.assertNotIn(PASSWORD, message)
