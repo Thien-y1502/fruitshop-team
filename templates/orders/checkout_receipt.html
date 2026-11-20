@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}Biên nhận đơn hàng | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="receipt-page">
+    <div class="receipt-card">
+        <h1>Biên nhận đơn hàng</h1>
+
+        <p class="receipt-intro">
+            Đơn hàng đã được hệ thống ghi nhận.
+        </p>
+
+        <div class="receipt-meta">
+            <p>
+                <strong>Mã đơn hàng:</strong>
+                #{{ receipt.order_id }}
+            </p>
+
+            <p>
+                <strong>Trạng thái:</strong>
+                {{ receipt.status_label }}
+            </p>
+
+            <p>
+                <strong>Ngày đặt:</strong>
+                <time datetime="{{ receipt.created_at|date:'c' }}">
+                    {{ receipt.created_at|date:"d/m/Y H:i" }}
+                </time>
+            </p>
+        </div>
+
+        <h2>Chi tiết sản phẩm</h2>
+
+        <div class="receipt-items">
+            {% for line in receipt.items %}
+                <article class="receipt-item">
+                    <div>
+                        <h3>{{ line.product_name }}</h3>
+
+                        <p>
+                            Số lượng: {{ line.quantity }}
+                        </p>
+
+                        <p>
+                            Đơn giá: {{ line.unit_price|vnd }}
+                        </p>
+                    </div>
+
+                    <strong>
+                        {{ line.line_total|vnd }}
+                    </strong>
+                </article>
+            {% empty %}
+                <p>Không có dòng sản phẩm.</p>
+            {% endfor %}
+        </div>
+
+        <div class="receipt-total">
+            <strong>Tổng tiền đơn hàng:</strong>
+            <strong>{{ receipt.total|vnd }}</strong>
+        </div>
+
+        <p class="receipt-note">
+            Thông tin đơn hàng được lưu tại thời điểm
+            đặt hàng. Giá và số lượng trên biên nhận
+            không thay đổi theo giỏ hàng hiện tại.
+        </p>
+
+        <div class="receipt-actions">
+            <a href="{% url 'orders:list' %}">
+                Xem lịch sử đơn hàng
+            </a>
+
+            <a href="{% url 'catalog:list' %}">
+                Tiếp tục mua sắm
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

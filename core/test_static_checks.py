@@ -8,13 +8,10 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SCANNER = PROJECT_ROOT / "scripts" / "static_checks.py"
 
-
 class TV4StaticChecksTests(SimpleTestCase):
-
     def run_scanner(self, relative_path, source):
         """Run the scanner in an isolated temporary project."""
         with tempfile.TemporaryDirectory() as temp:
@@ -111,7 +108,7 @@ def example():
             'def query(cursor, user_id):\n'
             '    cursor.execute('
             'f"SELECT * FROM users WHERE id = {user_id}")\n',
-            "Dynamic cursor.execute() requires review",
+            "Dynamic SQL execution requires review",
         )
 
     def test_safe_template_filter_is_rejected(self):
@@ -133,4 +130,161 @@ def example():
             "app/templates/example.html",
             '<button onclick="run()">Test</button>',
             "Inline event handler",
+        )
+
+    def test_dynamic_sql_with_other_cursor_name(self):
+        source = """
+def query(c, name):
+    c.execute("SELECT * FROM users WHERE name='%s'" % name)
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Dynamic SQL execution requires review",
+        )
+
+    def test_chained_cursor_execute(self):
+        source = """
+def query(connection, name):
+    connection.cursor().execute(
+        f"SELECT * FROM users WHERE name = '{name}'"
+    )
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Dynamic SQL execution requires review",
+        )
+
+    def test_dynamic_executemany(self):
+        source = """
+def query(c, table, rows):
+    c.executemany(
+        f"INSERT INTO {table} (name) VALUES (%s)",
+        rows,
+    )
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Dynamic SQL execution requires review",
+        )
+
+    def test_extra_query_rejected(self):
+        source = """
+def query(Product, name):
+    return Product.objects.extra(
+        where=[f"name = '{name}'"]
+    )
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Forbidden method: extra",
+        )
+
+    def test_rawsql_rejected(self):
+        source = """
+from django.db.models.expressions import RawSQL
+
+def query(name):
+    return RawSQL(f"name = '{name}'", [])
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Forbidden call: RawSQL",
+        )
+
+    def test_safestring_rejected(self):
+        source = """
+from django.utils.safestring import SafeString
+
+def render_value(value):
+    return SafeString(value)
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Forbidden call: SafeString",
+        )
+
+    def test_csrf_exempt_decorator_alias(self):
+        source = """
+from django.views.decorators import csrf
+
+@csrf.csrf_exempt
+def example(request):
+    return None
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Forbidden method: csrf_exempt",
+        )
+
+    def test_safeseq_template_filter_rejected(self):
+        self.assert_detected(
+            "app/templates/example.html",
+            "{{ items|safeseq }}",
+            "Forbidden |safe filter",
+        )
+
+    def test_non_sql_execute_method_passes(self):
+        source = """
+def run(job, payload):
+    job.execute(payload)
+"""
+        code, output = self.run_scanner(
+            "app/views.py",
+            source,
+        )
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS", output)
+
+    def test_non_sql_executemany_method_passes(self):
+        source = """
+def run(worker, commands):
+    worker.executemany(commands)
+"""
+        code, output = self.run_scanner(
+            "app/views.py",
+            source,
+        )
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS", output)
+
+    def test_dynamic_cursor_sql_variable_rejected(self):
+        source = """
+def query(cursor, sql):
+    cursor.execute(sql)
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Dynamic SQL execution requires review",
+        )
+
+    def test_cursor_alias_variable_rejected(self):
+        source = """
+def query(connection, sql):
+    c = connection.cursor()
+    c.execute(sql)
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Dynamic SQL execution requires review",
+        )
+
+    def test_cursor_context_manager_alias_rejected(self):
+        source = """
+def query(connection, sql):
+    with connection.cursor() as c:
+        c.execute(sql)
+"""
+        self.assert_detected(
+            "app/views.py",
+            source,
+            "Dynamic SQL execution requires review",
         )

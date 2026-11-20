@@ -19,8 +19,10 @@ INSTALLED_APPS = [
     "mfa.apps.MFAConfig",
     "accounts",
     "audit",
+    "catalog.apps.CatalogConfig",
+    "cart.apps.CartConfig",
+    "orders.apps.OrdersConfig",
 ]
-
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -102,9 +104,20 @@ LOGGING = {
             "formatter": "security_event",
         },
     },
+
     "loggers": {
-        "security.mfa": {"handlers": ["security_console"], "level": "INFO", "propagate": False},
-    },
+        "security.mfa": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "security.orders": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+},
+
 }
 
 # TV1 - Authentication and Brute Force Protection

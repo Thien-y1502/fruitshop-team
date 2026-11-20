@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load order_errors %}
+
+{% block title %}Không thể xử lý đơn hàng | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="order-error-page">
+    <div class="order-error-card" role="alert">
+
+        <h1>Không thể xử lý yêu cầu</h1>
+
+        <div class="order-error-messages">
+            {% for message in error|order_error_messages %}
+                <p>{{ message }}</p>
+            {% empty %}
+                <p>
+                    Đã xảy ra lỗi trong quá trình
+                    xử lý yêu cầu.
+                </p>
+            {% endfor %}
+        </div>
+
+        <p>
+            Nếu kết quả giao dịch chưa rõ, vui lòng
+            kiểm tra lịch sử đơn hàng trước khi
+            thực hiện thao tác khác.
+        </p>
+
+        <nav class="order-error-actions"
+             aria-label="Điều hướng sau lỗi">
+            <a href="{% url 'orders:list' %}">
+                Lịch sử đơn hàng
+            </a>
+
+            <a href="{% url 'cart:detail' %}">
+                Quay lại giỏ hàng
+            </a>
+        </nav>
+
+    </div>
+</section>
+{% endblock %}

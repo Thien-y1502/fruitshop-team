@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}Lịch sử đơn hàng | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="orders-page">
+
+    <h1>Lịch sử đơn hàng</h1>
+
+    <p>
+        <a href="{% url 'catalog:list' %}"
+           class="orders-back">
+            ← Tiếp tục mua sắm
+        </a>
+    </p>
+
+    {% if page.object_list %}
+        <div class="orders-list">
+
+            {% for order in page %}
+                <article class="orders-card">
+
+                    <div class="orders-card-header">
+                        <h2>Đơn hàng #{{ order.order_id }}</h2>
+
+                        <span class="orders-status">
+                            {{ order.status_label }}
+                        </span>
+                    </div>
+
+                    <p>
+                        <strong>Ngày đặt:</strong>
+                        <time datetime="{{ order.created_at|date:'c' }}">
+                            {{ order.created_at|date:"d/m/Y H:i" }}
+                        </time>
+                    </p>
+
+                    <p class="orders-total">
+                        Tổng tiền: {{ order.total|vnd }}
+                    </p>
+
+                    <a href="{% url 'orders:detail' order_id=order.order_id %}"
+                       class="orders-detail-link">
+                        Xem chi tiết đơn hàng
+                    </a>
+
+                </article>
+            {% endfor %}
+
+        </div>
+
+        {% if page.has_other_pages %}
+            <nav class="orders-pagination"
+                 aria-label="Phân trang đơn hàng">
+
+                {% if page.has_previous %}
+                    <a href="?page={{ page.previous_page_number }}">
+                        ← Trang trước
+                    </a>
+                {% endif %}
+
+                <span>
+                    Trang {{ page.number }}
+                    / {{ page.paginator.num_pages }}
+                </span>
+
+                {% if page.has_next %}
+                    <a href="?page={{ page.next_page_number }}">
+                        Trang sau →
+                    </a>
+                {% endif %}
+
+            </nav>
+        {% endif %}
+
+    {% else %}
+        <div class="orders-empty">
+            <p>Bạn chưa có đơn hàng nào.</p>
+
+            <a href="{% url 'catalog:list' %}">
+                Bắt đầu mua sắm
+            </a>
+        </div>
+    {% endif %}
+
+</section>
+{% endblock %}
