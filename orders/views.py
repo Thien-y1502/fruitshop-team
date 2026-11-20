@@ -44,7 +44,7 @@ def detail(request, order_id):
 @login_required
 def cancel(request, order_id):
     try:
-        result = services.cancel_order(actor=request.user, order_id=order_id)
+        result = services.cancel_order(actor=request.user, order_id=order_id, request=request)
     except (services.OrderBusyError, services.OrderConflictError) as error:
         return TemplateResponse(request, "orders/error.html", {"error": error.messages}, status=409)
     except ValidationError as error:

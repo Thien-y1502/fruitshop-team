@@ -133,7 +133,7 @@ def list_orders(*, actor, page=1):
     return result
 
 
-def transition_order(*, order_id, actor, target_status):
+def transition_order(*, order_id, actor, target_status, request=None):
     user = _active_actor(actor)
     _staff_permission(user)  # Unauthorized staff must not probe order existence.
     selected_id = parse_object_id(order_id)
@@ -152,7 +152,7 @@ def transition_order(*, order_id, actor, target_status):
         if order.status != sources[target_status]:
             raise ValidationError("Không thể chuyển đơn hàng theo quy trình này.")
         _change_status(order, target_status)
-        events.record_order_transition(actor=current_actor, order=order)
+        events.record_order_transition(actor=current_actor, order=order, **events.request_kwargs(request))
     return TransitionResult(order.pk, order.status, True)
 
 
@@ -174,7 +174,7 @@ def _refund(quantities):
             raise OrderConflictError("Tồn kho đã thay đổi, chưa thể xác nhận kết quả hủy.")
 
 
-def cancel_order(*, order_id, actor):
+def cancel_order(*, order_id, actor, request=None):
     user = _active_actor(actor)
     selected_id = _customer_id(order_id)
     owner_id = Order.objects.filter(pk=selected_id, user_id=user.pk).values_list("user_id", flat=True).first()
@@ -214,5 +214,5 @@ def cancel_order(*, order_id, actor):
                 raise ValidationError("Tồn kho sau hoàn vượt giới hạn cho phép.")
         _refund(quantities)
         _change_status(order, Order.Status.CANCELLED)
-        events.record_order_transition(actor=current_actor, order=order)
+        events.record_order_transition(actor=current_actor, order=order, **events.request_kwargs(request))
     return TransitionResult(order.pk, order.status, True)

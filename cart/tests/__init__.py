@@ -1,22 +1,10 @@
-"""Only absent-app discovery may skip; independent Cart tests must really run."""
-import unittest
-
-from django.apps import apps
-
-
-if not apps.is_installed("cart"):
-    raise unittest.SkipTest(
-        "Cart is not installed in shared settings. Run cart.tests with "
-        "--settings=cart.testing.settings; this skip does not validate Cart."
-    )
-
+"""Cart tests run with the shared settings and URLConf (cart is installed)."""
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from catalog.models import Category, Product
 from cart.models import Cart, CartItem
-
 
 class CartTestCase(TestCase):
     """Real Django users/products; no account or inventory service substitutes."""

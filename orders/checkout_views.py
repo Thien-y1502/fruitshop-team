@@ -24,9 +24,12 @@ def _form_response(request, form, *, status, error=None):
 @require_safe
 @login_required
 def review(request):
+    snapshot = get_cart_snapshot(actor=request.user)
     return TemplateResponse(request, "orders/checkout_review.html", {
-        "snapshot": get_cart_snapshot(actor=request.user),
-        "form": CheckoutForm(initial={"checkout_key": uuid4()}),
+        "snapshot": snapshot,
+        "form": CheckoutForm(initial={
+            "checkout_key": uuid4(), "cart_version": services.cart_fingerprint(snapshot.items),
+        }),
     })
 
 
@@ -37,7 +40,10 @@ def place(request):
     if not form.is_valid():
         return _form_response(request, form, status=400)
     try:
-        result = services.checkout(actor=request.user, checkout_key=form.cleaned_data["checkout_key"])
+        result = services.checkout(
+            actor=request.user, checkout_key=form.cleaned_data["checkout_key"], request=request,
+            cart_version=form.cleaned_data.get("cart_version", ""),
+        )
     except services.CheckoutBusyError as error:
         return _form_response(request, form, status=409, error=str(error))
     except ValidationError as error:

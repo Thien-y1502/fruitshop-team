@@ -130,7 +130,7 @@ class CatalogAdminIntegrationTests(MFATestBase):
 
     def test_inventory_can_edit_stock_price_and_deactivate(self):
         self.inventory_login()
-        data = self.form_data(name="Xoài mới", price="70000.00", stock="20")
+        data = self.form_data(name="Xoài mới", price="70000.00", stock_delta="10")
         del data["is_active"]
         response = self.client.post(self.change_url, data)
         self.assertEqual(response.status_code, 302)
@@ -169,8 +169,8 @@ class CatalogAdminIntegrationTests(MFATestBase):
             ({"price": "-1.00"}, "price"), ({"price": "1.50"}, "price"),
             ({"price": "0.001"}, "price"), ({"price": "NaN"}, "price"),
             ({"price": "Infinity"}, "price"), ({"price": "10000000000.00"}, "price"),
-            ({"stock": "-1"}, "stock"), ({"stock": "2147483648"}, "stock"),
-            ({"stock": "1.5"}, "stock"), ({"name": "a" * 201}, "name"),
+            ({"stock_delta": "-11"}, "stock_delta"), ({"stock_delta": "2147483648"}, "stock_delta"),
+            ({"stock_delta": "1.5"}, "stock_delta"), ({"name": "a" * 201}, "name"),
             ({"slug": "a" * 161}, "slug"), ({"description": "a" * 2001}, "description"),
         ):
             with self.subTest(changes=changes):
@@ -184,7 +184,7 @@ class CatalogAdminIntegrationTests(MFATestBase):
         client = Client(enforce_csrf_checks=True)
         self.inventory_login(client=client)
         self.assertEqual(client.get(self.change_url).status_code, 200)
-        data = self.form_data(stock="11")
+        data = self.form_data(stock_delta="1")
         self.assertEqual(client.post(self.change_url, data).status_code, 403)
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 10)

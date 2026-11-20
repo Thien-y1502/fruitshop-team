@@ -1,13 +1,4 @@
-import unittest
 from uuid import uuid4
-
-from django.apps import apps
-
-if not apps.is_installed("orders"):
-    raise unittest.SkipTest(
-        "Orders is not installed. Run orders.lifecycle_tests with "
-        "--settings=orders.testing.lifecycle_settings; this skip is not lifecycle validation."
-    )
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -15,7 +6,6 @@ from django.contrib.auth.models import Permission
 from orders.tests import CheckoutTestCase
 from orders.models import Order
 from orders import services
-
 
 class LifecycleTestCase(CheckoutTestCase):
     @classmethod

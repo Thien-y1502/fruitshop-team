@@ -80,7 +80,7 @@ class LifecycleAuditTests(LifecycleTestCase):
 
     def test_installed_api_observes_mutation_inside_transaction(self):
         observed = []
-        def record(actor, event_type, object_type, object_id):
+        def record(request, event_type, *, actor, object_type, object_id):
             self.assertTrue(connection.in_atomic_block)
             self.assertEqual(Order.objects.get(pk=object_id).status, "cancelled")
             observed.append((actor.pk, event_type, object_type, object_id))
