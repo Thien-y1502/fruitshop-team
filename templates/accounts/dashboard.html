@@ -42,11 +42,6 @@
         </p>
 
         <p>
-            <strong>Email:</strong>
-            {{ request.user.email|default:"Chưa cập nhật" }}
-        </p>
-
-        <p>
             <a href="{% url 'accounts:password_change' %}"
                class="dashboard-password-link">
                 Đổi mật khẩu

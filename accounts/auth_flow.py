@@ -1,39 +1,22 @@
-"""TV2 MFA integration point: replace this password-only completion flow.
+"""Finish a customer login after the password has been verified.
 
-IMPORTANT: Once MFA is enabled, verified passwords must initiate an MFA
-challenge instead of calling login(). Record LOGIN_SUCCESS only after the
-second factor has passed. Do not simply add MFA views while leaving this
-function as-is, or the main sign-in will bypass MFA.
+Staff and superusers never get a session from the customer form: they must use
+the admin MFA login (SR-12). The authentication backend already refuses them;
+this is the second line of defence, and it fails the same way as a wrong
+password so the response does not reveal that an account is staff (SR-07).
 """
 from django.contrib.auth import login
 from django.shortcuts import redirect
 
 from audit.models import AuditEvent
 from audit.services import record_event
-from .lockout import clear_identity_failures
-from django.core.exceptions import PermissionDenied
 
 
-def complete_primary_auth(request, user, username, next_url):
-    """Complete customer login without bypassing staff MFA."""
-
-    # Block staff/admin accounts from customer login
+def complete_primary_auth(request, user, next_url):
+    """Log the customer in, or return None when the account may not use this form."""
     if user.is_staff or user.is_superuser:
-        raise PermissionDenied(
-            "Staff accounts must authenticate through MFA."
-        )
-
-    # Customer authentication
+        return None
+    # login() rotates the session key, which prevents session fixation (SR-15).
     login(request, user)
-
-    # Clear failed login attempts
-    clear_identity_failures(request, username)
-
-    # Record successful login
-    record_event(
-        request,
-        AuditEvent.Event.LOGIN_SUCCESS,
-        actor=user
-    )
-
+    record_event(request, AuditEvent.Event.LOGIN_SUCCESS, actor=user)
     return redirect(next_url)

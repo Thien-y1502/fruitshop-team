@@ -13,6 +13,7 @@
       {% if field.help_text %}<div class="helptext">{{ field.help_text }}</div>{% endif %}
     {% endfor %}
     {% for error in form.non_field_errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
+    {% if limit_error %}<p class="errorlist" role="alert">{{ limit_error }}</p>{% endif %}
     <button type="submit" class="full">Đăng ký</button>
   </form>
   <p class="bottom">Đã có tài khoản? <a href="{% url 'accounts:login' %}">Đăng nhập</a></p>
