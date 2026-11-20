@@ -1,6 +1,7 @@
 """Production database settings (owned by TV5). Refuses to start with an unsafe configuration."""
 import os
 
+from cryptography.fernet import Fernet
 from django.core.exceptions import ImproperlyConfigured
 
 ADMIN_NAMES = {"root", "admin", "administrator", "azure_superuser", "mysql.sys", "mysql.session"}
@@ -39,4 +40,8 @@ def field_encryption_key(env=os.environ):
     key = env.get("FIELD_ENCRYPTION_KEY", "")
     if len(key) != 44:
         raise ImproperlyConfigured("FIELD_ENCRYPTION_KEY must be a 32-byte url-safe base64 Fernet key (DR-10)")
+    try:
+        Fernet(key.encode())
+    except (ValueError, TypeError) as exc:
+        raise ImproperlyConfigured("FIELD_ENCRYPTION_KEY must be a valid Fernet key (DR-10)") from exc
     return key

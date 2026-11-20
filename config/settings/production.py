@@ -8,7 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403
 from .database import field_encryption_key, mysql_from_env
-from .admin_security import admin_url_from_env
+from .admin_security import admin_url_from_env, trusted_proxy_cidrs_from_env
 
 DEBUG = False
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
@@ -82,6 +82,15 @@ for origin in CSRF_TRUSTED_ORIGINS:
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_HSTS_SECONDS = 31536000
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+# Ingress already redirects HTTP; this is the second layer. The platform health probe uses plain HTTP.
+SECURE_SSL_REDIRECT = True
+SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+
+# SR-06: behind the ingress the client IP is only trusted from the configured proxy ranges.
+TRUSTED_PROXY_CIDRS = trusted_proxy_cidrs_from_env()
+if not TRUSTED_PROXY_CIDRS:
+    raise ImproperlyConfigured("DJANGO_TRUSTED_PROXY_CIDRS must list the ingress proxy ranges (SR-06)")
 
 DATABASES = {"default": mysql_from_env()}
 FIELD_ENCRYPTION_KEY = field_encryption_key()
@@ -89,3 +98,6 @@ ADMIN_URL = admin_url_from_env(production=True)
 SESSION_COOKIE_NAME = "__Host-sessionid"
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
+
+# HSTS preload needs the registrable apex domain; the staging host is a platform subdomain.
+SILENCED_SYSTEM_CHECKS = ["security.W021"]
