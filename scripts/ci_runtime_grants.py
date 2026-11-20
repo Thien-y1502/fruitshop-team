@@ -65,6 +65,8 @@ def main():
     if not current.startswith(os.environ["DB_USER"] + "@"):
         raise SystemExit("FAIL: not connected as the runtime account")
     print("connected as", current)
+    # The runtime account checks its own grants against dbsec.privileges (fails on any extra right).
+    call_command("db_security_report")
 
     users = get_user_model().objects
     suffix = uuid4().hex[:8]

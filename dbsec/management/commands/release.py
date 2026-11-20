@@ -10,5 +10,6 @@ class Command(BaseCommand):
         # Only creates missing demo categories/products; never overwrites admin changes (FR-08).
         call_command("seed_catalog")
         call_command("grant_runtime_privileges")
-        # Fails the release if the runtime account has any right outside dbsec.privileges.
+        # Evidence of the migration session; the policy check itself runs as the runtime
+        # account (job fruitshop-team-dbreport, and the MySQL job in CI).
         call_command("db_security_report")

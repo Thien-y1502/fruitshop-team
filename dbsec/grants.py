@@ -47,28 +47,22 @@ def compare(lines, db_name, table_names):
     return problems
 
 
-def plan(lines, db_name, table_names, account):
-    """SQL that moves the real grants to the policy: GRANT what is missing first, then REVOKE extras.
+# Every table-level privilege MySQL knows; whatever the policy does not allow is revoked.
+TABLE_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "REFERENCES", "INDEX", "ALTER",
+                    "CREATE VIEW", "SHOW VIEW", "TRIGGER")
 
-    Granting first means the running revision never loses a privilege it still needs
-    while the new revision is being rolled out (DL-05).
+
+def statements(db_name, table_names, account):
+    """SQL that brings the runtime account to the policy without reading other accounts' grants.
+
+    GRANT the allowed privileges on every table first, then REVOKE everything else
+    (IF EXISTS, so absent privileges are ignored). The running revision therefore
+    never loses a privilege it still needs while the new one rolls out (DL-05).
     """
-    current, _ = parse_grants(lines, db_name)
-    desired = {table: set(privs) for table, privs in runtime_grants(table_names).items()}
-    grants, revokes = [], []
-    for table in sorted(desired):
-        missing = desired[table] - current.get(table, set())
-        if missing:
-            privs = ", ".join(p for p in ("SELECT", "INSERT", "UPDATE", "DELETE") if p in missing)
-            grants.append(f"GRANT {privs} ON `{db_name}`.`{table}` TO {account}")
-    for table in sorted(current):
-        extra = current[table] - desired.get(table, set())
-        if extra:
-            revokes.append(f"REVOKE {', '.join(sorted(extra))} ON `{db_name}`.`{table}` FROM {account}")
-    for line in lines:
-        match = GRANT_LINE.match(line.strip())
-        if match and match["target"] == f"`{db_name}`.*":
-            revokes.append(f"REVOKE ALL PRIVILEGES ON `{db_name}`.* FROM {account}")
-        if match and "WITH GRANT OPTION" in match["who"].upper() and match["target"] != "*.*":
-            revokes.append(f"REVOKE GRANT OPTION ON {match['target']} FROM {account}")
+    grants, revokes = [], [f"REVOKE IF EXISTS ALL PRIVILEGES ON `{db_name}`.* FROM {account} IGNORE UNKNOWN USER"]
+    for table, privs in runtime_grants(table_names).items():
+        target = f"`{db_name}`.`{table}`"
+        grants.append(f"GRANT {', '.join(privs)} ON {target} TO {account}")
+        extra = [p for p in TABLE_PRIVILEGES if p not in privs]
+        revokes.append(f"REVOKE IF EXISTS {', '.join(extra)}, GRANT OPTION ON {target} FROM {account} IGNORE UNKNOWN USER")
     return grants + revokes
