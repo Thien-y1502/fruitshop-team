@@ -63,7 +63,8 @@
 
     <main class="site-main">
         {% for message in messages %}
-            <div class="site-message" role="status">
+            <div class="site-message{% if message.tags %} site-message-{{ message.tags }}{% endif %}"
+                 role="{% if message.level >= 40 %}alert{% else %}status{% endif %}">
                 {{ message }}
             </div>
         {% endfor %}
@@ -74,6 +75,7 @@
 
     <footer class="site-footer">
         <p>Secure Fruit Shop - Đồ án An toàn ứng dụng Web và CSDL</p>
+        <p class="version-info">Phiên bản: <code>{{ app_version }}</code></p>
     </footer>
 </body>
 </html>

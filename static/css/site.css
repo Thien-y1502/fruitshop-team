@@ -85,6 +85,17 @@ a {
     background: #dcfce7;
 }
 
+.site-message-error,
+.site-message-warning {
+    border-color: #fca5a5;
+    background: #fee2e2;
+}
+
+.version-info {
+    font-size: 0.85rem;
+    opacity: 0.8;
+}
+
 .hero {
     padding: 64px 40px;
     background: #ecfdf3;

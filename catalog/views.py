@@ -1,6 +1,6 @@
 
+from django.core.exceptions import BadRequest
 from django.db.models import Q
-from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_safe
 
@@ -18,9 +18,8 @@ def product_list(request):
         or "\x00" in keyword
         or "\x00" in category_slug
     ):
-        return HttpResponseBadRequest(
-            "Tham số tìm kiếm không hợp lệ."
-        )
+        # Rendered by the custom 400 page (FR-10).
+        raise BadRequest("Tham số tìm kiếm không hợp lệ.")
 
     products = Product.objects.active().select_related(
         "category"

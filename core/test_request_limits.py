@@ -29,13 +29,14 @@ class TV4RequestLimitsTests(TestCase):
         self.assertEqual(response.status_code, 413)
 
     def test_body_at_limit_accepted(self):
+        # The limit middleware lets it through; "/" itself only allows GET/HEAD.
         response = self.client.post(
             "/",
             data=b"x" * 262144,
             content_type="application/octet-stream",
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 405)
 
     def test_too_many_get_fields_rejected(self):
         params = {

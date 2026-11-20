@@ -57,7 +57,7 @@
             {% endfor %}
         </div>
 
-        <div class="receipt-total">
+        <div class="receipt-total" data-order-total="{{ receipt.total|stringformat:'.2f' }}">
             <strong>Tổng tiền đơn hàng:</strong>
             <strong>{{ receipt.total|vnd }}</strong>
         </div>

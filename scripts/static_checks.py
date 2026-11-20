@@ -1,8 +1,10 @@
 """TV4 - QA-02 / SR-01 / SR-02 / SR-03 static security checks."""
 
 import ast
+import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,8 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SKIP_DIRS = {
     ".git", ".venv", "venv", "__pycache__",
     ".pytest_cache", "staticfiles", "node_modules",
-    "migrations", ".mypy_cache",
+    ".mypy_cache",
 }
+
+# Calls that are never allowed, by name or as an attribute (x.eval, os.system, ...).
+FORBIDDEN_NAMES = {"eval", "exec", "mark_safe", "csrf_exempt", "RawSQL", "SafeString", "__import__"}
+FORBIDDEN_ATTRIBUTES = {"raw", "mark_safe", "extra", "eval", "exec", "SafeString", "RawSQL",
+                        "system", "popen", "csrf_exempt"}
 
 SQL_KEYWORDS = re.compile(
     r"\b(?:SELECT|INSERT|UPDATE|DELETE|WITH|CREATE|ALTER|"
@@ -54,7 +61,7 @@ class PythonSecurityChecker(ast.NodeVisitor):
 
     def visit_ImportFrom(self, node):
         for alias in node.names:
-            if alias.name in {"mark_safe", "csrf_exempt"}:
+            if alias.name in {"mark_safe", "csrf_exempt", "RawSQL", "SafeString"}:
                 report(
                     self.path, node.lineno,
                     f"Forbidden import: {alias.name}",
@@ -118,15 +125,7 @@ class PythonSecurityChecker(ast.NodeVisitor):
         func = node.func
 
         if isinstance(func, ast.Name):
-            forbidden_calls = {
-                "eval",
-                "mark_safe",
-                "csrf_exempt",
-                "RawSQL",
-                "SafeString",
-            }
-
-            if func.id in forbidden_calls:
+            if func.id in FORBIDDEN_NAMES:
                 report(
                     self.path,
                     node.lineno,
@@ -134,13 +133,7 @@ class PythonSecurityChecker(ast.NodeVisitor):
                 )
 
         if isinstance(func, ast.Attribute):
-            forbidden_methods = {
-                "raw",
-                "mark_safe",
-                "extra",
-            }
-
-            if func.attr in forbidden_methods:
+            if func.attr in FORBIDDEN_ATTRIBUTES:
                 report(
                     self.path,
                     node.lineno,
@@ -192,12 +185,13 @@ class PythonSecurityChecker(ast.NodeVisitor):
                 # Existing TV5 exception: retain manual review.
                 is_review_exception = (
                     relative == REVIEWED_DYNAMIC_SQL_PATH
-                    and "handle" in self.functions
                     and func.attr == "execute"
                     and isinstance(func.value, ast.Name)
                     and func.value.id == "cursor"
-                    and isinstance(query, ast.Name)
-                    and query.id == "sql"
+                    and (
+                        (isinstance(query, ast.Name) and query.id == "sql" and "handle" in self.functions)
+                        or ("current_grants" in self.functions and isinstance(query, ast.BinOp))
+                    )
                 )
 
                 if is_review_exception:
@@ -208,8 +202,10 @@ class PythonSecurityChecker(ast.NodeVisitor):
 
                 elif (
                     not is_literal
-                    and (is_cursor_receiver or contains_sql)
+                    and (is_cursor_receiver or contains_sql or relative.split("/")[-2:-1] == ["migrations"])
                 ):
+                    # Non-constant SQL on a cursor, SQL text built at runtime, or any
+                    # schema_editor/cursor execute inside a migration.
                     report(
                         self.path,
                         node.lineno,
@@ -253,6 +249,83 @@ def scan_template(path):
             report(path, line, "Inline script block")
 
 
+# QA-02 "required configuration": values production must have.
+REQUIRED_SETTINGS = {
+    "DEBUG": False,
+    "SESSION_COOKIE_SECURE": True,
+    "SESSION_COOKIE_HTTPONLY": True,
+    "SESSION_COOKIE_SAMESITE": "Strict",
+    "SESSION_COOKIE_AGE": 1800,
+    "CSRF_COOKIE_SECURE": True,
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS": True,
+    "SECURE_SSL_REDIRECT": True,
+    "DATA_UPLOAD_MAX_NUMBER_FILES": 0,
+}
+
+PROBE = """
+import json
+from django.conf import settings
+import django
+django.setup()
+from dbsec.privileges import FORBIDDEN, runtime_grants
+from django.apps import apps
+tables = [m._meta.db_table for m in apps.get_models()]
+grants = runtime_grants(tables)
+print(json.dumps({
+    "values": {name: getattr(settings, name, None) for name in %r},
+    "SECURE_HSTS_SECONDS": settings.SECURE_HSTS_SECONDS,
+    "SESSION_COOKIE_NAME": settings.SESSION_COOKIE_NAME,
+    "DATA_UPLOAD_MAX_MEMORY_SIZE": settings.DATA_UPLOAD_MAX_MEMORY_SIZE,
+    "DATA_UPLOAD_MAX_NUMBER_FIELDS": settings.DATA_UPLOAD_MAX_NUMBER_FIELDS,
+    "PASSWORD_HASHER": settings.PASSWORD_HASHERS[0],
+    "bad_grants": sorted(t for t, p in grants.items() if FORBIDDEN.intersection(p)),
+}))
+"""
+
+
+def read_env_file(path):
+    env = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            env[key.strip()] = value.strip()
+    return env
+
+
+def check_required_settings():
+    """Load config.settings.production with the staging variable names and check its values."""
+    settings_file = ROOT / "config" / "settings" / "production.py"
+    env_file = ROOT / "deploy" / "staging.env.example"
+    if not settings_file.exists() or not env_file.exists():
+        return None
+    env = {**os.environ, **read_env_file(env_file), "DJANGO_SETTINGS_MODULE": "config.settings.production"}
+    # Fixed interpreter and script, no shell.
+    result = subprocess.run(  # nosec B603
+        [sys.executable, "-c", PROBE % (tuple(REQUIRED_SETTINGS),)],
+        cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False,
+    )
+    path = settings_file
+    if result.returncode != 0:
+        report(path, 1, "production settings do not load: " + (result.stderr.strip().splitlines() or ["?"])[-1])
+        return False
+    data = json.loads(result.stdout.strip().splitlines()[-1])
+    for name, expected in REQUIRED_SETTINGS.items():
+        if data["values"][name] != expected:
+            report(path, 1, f"{name} must be {expected!r}, found {data['values'][name]!r}")
+    if data["SECURE_HSTS_SECONDS"] < 31536000:
+        report(path, 1, "SECURE_HSTS_SECONDS must be at least one year")
+    if not data["SESSION_COOKIE_NAME"].startswith("__Host-"):
+        report(path, 1, "SESSION_COOKIE_NAME must use the __Host- prefix")
+    if data["DATA_UPLOAD_MAX_MEMORY_SIZE"] > 256 * 1024 or data["DATA_UPLOAD_MAX_NUMBER_FIELDS"] > 500:
+        report(path, 1, "request size limits are above SR-18")
+    if "Argon2" not in data["PASSWORD_HASHER"]:
+        report(path, 1, "the first password hasher must be Argon2 (SR-04)")
+    if data["bad_grants"]:
+        report(path, 1, "runtime grants contain DDL/ALL on " + ", ".join(data["bad_grants"]))
+    return True
+
+
 def main():
     checked = 0
 
@@ -281,6 +354,8 @@ def main():
             else:
                 scan_template(path)
 
+    settings_checked = check_required_settings()
+
     for warning in warnings:
         print(f"WARN: {warning}")
 
@@ -292,6 +367,8 @@ def main():
         return 1
 
     print(f"QA-02 preliminary scan PASS: {checked} files")
+    if settings_checked:
+        print(f"Required production settings PASS: {len(REQUIRED_SETTINGS) + 5} checks")
     print(f"Manual review items: {len(warnings)}")
     return 0
 

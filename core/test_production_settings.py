@@ -26,6 +26,7 @@ class TV4ProductionSettingsTests(SimpleTestCase):
             "DB_PASSWORD": "p" * 32,
             "FIELD_ENCRYPTION_KEY":
                 base64.urlsafe_b64encode(b"x" * 32).decode(),
+            "DJANGO_TRUSTED_PROXY_CIDRS": "100.100.0.0/17",
         })
 
         env.pop("DJANGO_CSRF_TRUSTED_ORIGINS", None)
@@ -103,3 +104,18 @@ class TV4ProductionSettingsTests(SimpleTestCase):
         self.assertIn(
             "ImproperlyConfigured", result.stderr
         )
+
+    def test_missing_trusted_proxy_ranges_refused(self):
+        result = self.load_production(DJANGO_TRUSTED_PROXY_CIDRS=None)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DJANGO_TRUSTED_PROXY_CIDRS", result.stderr)
+
+    def test_trust_everything_refused(self):
+        result = self.load_production(DJANGO_TRUSTED_PROXY_CIDRS="0.0.0.0/0")
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_invalid_fernet_key_refused(self):
+        result = self.load_production(FIELD_ENCRYPTION_KEY="x" * 44)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Fernet", result.stderr)
+

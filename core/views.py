@@ -1,12 +1,14 @@
-import os
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
-from django.http import HttpResponse
 from django.views.decorators.http import require_safe
 
-def home(request):
-    return render(request, "home.html", {"version": os.environ.get("APP_VERSION", "dev")})
 
+@require_safe
+def home(request):
+    return render(request, "home.html")
+
+
+@require_safe
 def health(request):
     return JsonResponse({"status": "ok"})
 
