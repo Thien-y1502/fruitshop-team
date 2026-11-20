@@ -115,7 +115,7 @@ def main():
     expect_denied("delete audit row", lambda: AuditEvent.objects.filter(pk=event.pk).delete())
     expect_denied("update audit row", lambda: AuditEvent.objects.filter(pk=event.pk).update(object_id="x"))
     expect_denied("update order line", lambda: OrderItem.objects.filter(order_id=second.order_id).update(quantity=99))
-    expect_denied("delete order", lambda: Order.objects.filter(pk=second.order_id).delete())
+    expect_denied("delete order", lambda: Order.objects.filter(pk=second.order_id)._raw_delete(Order.objects.db))
     expect_denied("delete user", lambda: users.filter(pk=customer.pk)._raw_delete(users.db))
     expect_denied("create table", lambda: connection.cursor().execute("CREATE TABLE ci_should_fail (id INT)"))
 
