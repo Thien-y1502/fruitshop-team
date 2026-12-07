@@ -671,7 +671,8 @@ class Scanner:
         if action == "trace":
             return self.request("TRACE", "/").status in (403, 405)
         if action == "host":
-            return self.request("GET", "/", headers={"Host": "unapproved.invalid"}).status == 400
+            response = self.request("GET", "/", headers={"Host": "unapproved.invalid"})
+            return response.status in (400, 404, 421) and b"Traceback" not in response.body and b"/san-pham/" not in response.body
         if action == "sensitive":
             response = self.request("GET", value)
             return response.status in (400, 403, 404) and b"Traceback" not in response.body and b"root:x:" not in response.body

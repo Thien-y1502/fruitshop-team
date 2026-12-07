@@ -231,6 +231,23 @@ class DastOfflineTests(unittest.TestCase):
         scanner = dast.Scanner(config(), FakeTransport(dast.Response(200, [], b"fake denial page")))
         self.assertFalse(scanner.perform(dast.Check("test", "", "sensitive", "/.env")))
 
+    def test_host_header_rejection_accepts_400_404_421_and_rejects_app_or_traceback(self):
+        check = dast.Check("P01", "", "host")
+        for status in (400, 404, 421):
+            with self.subTest(expected=True, status=status):
+                scanner = dast.Scanner(config(), FakeTransport(dast.Response(status, [], b"Invalid Host")))
+                self.assertTrue(scanner.perform(check))
+        for status, body in (
+            (200, b"OK"),
+            (302, b""),
+            (400, b"Traceback (most recent call last):"),
+            (404, b'<a href="/san-pham/">Catalog</a>'),
+            (421, b"Traceback"),
+        ):
+            with self.subTest(expected=False, status=status, body=body):
+                scanner = dast.Scanner(config(), FakeTransport(dast.Response(status, [], body)))
+                self.assertFalse(scanner.perform(check))
+
     def test_item_cleanup_targets_only_observed_item(self):
         scanner = dast.Scanner(config(), FakeTransport())
         scanner.item_id = "123"
