@@ -3,13 +3,18 @@ import io
 import re
 import uuid
 from decimal import Decimal
+from unittest import mock
 
+from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
 from django.core.management import call_command
 from django.urls import reverse
 
 from audit.models import AuditEvent
 from catalog.models import Category, Product
+from catalog.validators import MAX_STOCK
+from mfa.shop_admin import ProductAdmin
 from mfa.tests import PASSWORD, SECRET, MFATestBase
 from orders.models import Order, OrderItem
 
@@ -69,6 +74,37 @@ class ProductStockTests(AdminReviewBase):
         self.assertContains(response, "không thể âm")
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 10)
+
+    def test_excessive_stock_result_is_refused(self):
+        Product.objects.filter(pk=self.product.pk).update(stock=MAX_STOCK - 5)
+        response = self.client.post(self.change_url, self.product_form(stock_delta="6"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "không thể vượt quá")
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, MAX_STOCK - 5)
+
+    def test_concurrent_stock_increase_respects_max_stock(self):
+        Product.objects.filter(pk=self.product.pk).update(stock=MAX_STOCK - 10)
+        original_save_model = ProductAdmin.save_model
+
+        def save_model_after_concurrent_update(admin_self, request, obj, form, change):
+            # Simulate a concurrent stock increase after ProductChangeForm.is_valid() passed.
+            Product.objects.filter(pk=self.product.pk).update(stock=MAX_STOCK - 3)
+            return original_save_model(admin_self, request, obj, form, change)
+
+        with mock.patch.object(
+            ProductAdmin, "save_model", autospec=True, side_effect=save_model_after_concurrent_update
+        ):
+            response = self.client.post(self.change_url, self.product_form(stock_delta="5"))
+
+        self.assertEqual(response.status_code, 302)
+        queued = list(get_messages(response.wsgi_request))
+        self.assertTrue(
+            any(m.level == messages.ERROR and "vượt quá" in m.message for m in queued),
+            queued,
+        )
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, MAX_STOCK - 3)
 
     def test_new_product_still_sets_initial_stock(self):
         response = self.client.post(reverse("admin:catalog_product_add"), dict(

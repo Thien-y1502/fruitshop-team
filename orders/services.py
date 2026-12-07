@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+import hmac
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -175,7 +176,7 @@ def cart_fingerprint(lines):
     return salted_hmac("orders.cart_version", ";".join(parts), algorithm="sha256").hexdigest()
 
 
-def checkout(*, actor, checkout_key, request=None, cart_version=""):
+def checkout(*, actor, checkout_key, request=None, cart_version="", require_cart_version=False):
     _authenticated(actor)
     key = parse_checkout_key(checkout_key)
     with _checkout_transaction():
@@ -186,7 +187,13 @@ def checkout(*, actor, checkout_key, request=None, cart_version=""):
         cart = _lock_cart(user)
         items, products = _lock_cart_lines(cart)
         lines = _prepare_lines(items, products)
-        if cart_version and cart_fingerprint(lines) != cart_version:
+        if require_cart_version and not cart_version:
+            raise ValidationError("Vui lòng xem lại giỏ hàng trước khi đặt.", code="missing_cart_version")
+        if cart_version and not (
+            isinstance(cart_version, str)
+            and cart_version.isascii()
+            and hmac.compare_digest(cart_fingerprint(lines), cart_version)
+        ):
             # Prices or lines changed after the review page: nothing is written (FR-05).
             raise ValidationError("Giá hoặc giỏ hàng đã thay đổi. Vui lòng kiểm tra lại trước khi đặt.",
                                   code="cart_changed")

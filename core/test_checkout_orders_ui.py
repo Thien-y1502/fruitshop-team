@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
@@ -57,11 +58,15 @@ class CheckoutOrdersUITests(TestCase):
         self.assertEqual(response.status_code, 302)
 
     def place_order(self, key=None):
-        key = key or str(uuid4())
+        review = self.client.get(reverse("checkout:review"))
+        self.assertEqual(review.status_code, 200)
+        html = review.content.decode()
+        key = key or re.search(r'name="checkout_key" value="([^"]+)"', html).group(1)
+        version = re.search(r'name="cart_version" value="([0-9a-f]{64})"', html).group(1)
 
         response = self.client.post(
             reverse("checkout:place"),
-            {"checkout_key": key},
+            {"checkout_key": key, "cart_version": version},
         )
 
         self.assertEqual(response.status_code, 303)

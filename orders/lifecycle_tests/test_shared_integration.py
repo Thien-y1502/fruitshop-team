@@ -1,5 +1,5 @@
 """Run only against TV4's real shared settings/URLConf/templates after handoff."""
-from uuid import uuid4
+import re
 from django.test import Client
 from django.urls import reverse
 from orders.lifecycle_tests import LifecycleTestCase
@@ -13,8 +13,12 @@ class SharedCommerceTests(LifecycleTestCase):
         self.assertEqual(self.client.post(reverse("cart:add"), {
             "product_id": self.product.pk, "quantity": 2,
         }).status_code, 302)
-        self.assertEqual(self.client.get(reverse("checkout:review")).status_code, 200)
-        response = self.client.post(reverse("checkout:place"), {"checkout_key": str(uuid4())})
+        review = self.client.get(reverse("checkout:review"))
+        self.assertEqual(review.status_code, 200)
+        html = review.content.decode()
+        key = re.search(r'name="checkout_key" value="([^"]+)"', html).group(1)
+        version = re.search(r'name="cart_version" value="([0-9a-f]{64})"', html).group(1)
+        response = self.client.post(reverse("checkout:place"), {"checkout_key": key, "cart_version": version})
         self.assertEqual(response.status_code, 303)
         order = Order.objects.get(user=self.owner)
         for name in ("checkout:receipt", "orders:detail"):

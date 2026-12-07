@@ -1,4 +1,5 @@
 """Persisted user/key replay, independent of later cart or order state."""
+import re
 from decimal import Decimal
 from unittest import mock
 from uuid import uuid4
@@ -111,10 +112,12 @@ class CheckoutLostResponseTests(TransactionTestCase):
         client.force_login(owner)
         url = reverse("checkout:place")
         key = str(uuid4())
+        review_html = client.get(reverse("checkout:review")).content.decode()
+        cart_version = re.search(r'name="cart_version" value="([0-9a-f]{64})"', review_html).group(1)
         # Reverse is called after the service's atomic block has actually committed.
         with mock.patch("orders.checkout_views.reverse", side_effect=RuntimeError("lost response")):
             with self.assertRaises(RuntimeError):
-                client.post(url, {"checkout_key": key})
+                client.post(url, {"checkout_key": key, "cart_version": cart_version})
         order = Order.objects.get()
         self.assertEqual(Product.objects.get(pk=product.pk).stock, 2)
         add_item(actor=owner, product_id=product.pk, quantity=1)

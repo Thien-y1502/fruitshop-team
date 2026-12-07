@@ -28,6 +28,7 @@ jobs:
       APP: ${{ vars.CONTAINER_APP }}
       MIGRATE_JOB: ${{ vars.MIGRATE_JOB }}
       CLEANUP_JOB: ${{ vars.CLEANUP_JOB }}
+      DBREPORT_JOB: ${{ vars.DBREPORT_JOB }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2
@@ -61,6 +62,9 @@ jobs:
       - name: Update the daily cleanup job image (DR-08)
         if: ${{ vars.CLEANUP_JOB != '' }}
         run: az containerapp job update -g "$RG" -n "$CLEANUP_JOB" --image "$IMAGE" -o none
+      - name: Update the DB security report job image (DR-03/DR-07)
+        if: ${{ vars.DBREPORT_JOB != '' }}
+        run: az containerapp job update -g "$RG" -n "$DBREPORT_JOB" --image "$IMAGE" -o none
       - name: Smoke test
         run: |
           host=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)

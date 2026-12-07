@@ -45,5 +45,5 @@ docker run --env-file deploy/staging.env.example -p 8080:8080 fruitshop   # giá
 ```
 Biến môi trường của site: [deploy/staging.env.example](deploy/staging.env.example); của job migrate: [deploy/migrate-job.env.example](deploy/migrate-job.env.example).
 
-## Hiện trạng (20/11/2026)
-Đủ chức năng FR-01..FR-10: đăng ký/đăng nhập, sản phẩm, giỏ hàng, đặt hàng, đơn hàng, quản trị có MFA và phân quyền, nhật ký bảo mật. Các yêu cầu an toàn SR/DR có test tự động; danh sách sửa theo review 15/11 và 20/11 ghi trong các issue #1–#4 và PR tích hợp.
+## Hiện trạng (07/12/2026)
+Hoàn tất toàn bộ yêu cầu FR-01..FR-10, SR-01..SR-20, DR-01..DR-11 và QA-01..QA-07: đăng ký/đăng nhập, sản phẩm, giỏ hàng, đặt hàng, đơn hàng, quản trị có TOTP MFA và phân quyền RBAC, bảo mật CSDL MySQL TLS/least-privilege, và nhật ký bảo mật. Các bản sửa rà soát cuối cùng trên PR #15 (bắt buộc `cart_version` khi đặt hàng HTTP và chặn trần `MAX_STOCK` trong admin) cùng luồng CI/CD triển khai Azure staging (`fruitshop-team`, `fruitshop-team-migrate`, `fruitshop-team-cleanup`, `fruitshop-team-dbreport`) đã được hoàn thiện; danh sách đối chiếu review ghi tại các issue #1–#4 và PR #15.

@@ -10,6 +10,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import F
 
+from catalog.validators import MAX_STOCK
 from core.templatetags.money import vnd
 
 # Largest single stock adjustment accepted from the admin form.
@@ -30,8 +31,11 @@ class ProductChangeForm(forms.ModelForm):
 
     def clean_stock_delta(self):
         delta = self.cleaned_data.get("stock_delta") or 0
-        if self.instance.pk is not None and self.instance.stock + delta < 0:
-            raise forms.ValidationError("Tồn kho sau điều chỉnh không thể âm.")
+        if self.instance.pk is not None:
+            if self.instance.stock + delta < 0:
+                raise forms.ValidationError("Tồn kho sau điều chỉnh không thể âm.")
+            if self.instance.stock + delta > MAX_STOCK:
+                raise forms.ValidationError(f"Tồn kho sau điều chỉnh không thể vượt quá {MAX_STOCK}.")
         return delta
 
 
@@ -78,9 +82,19 @@ class ProductAdmin(admin.ModelAdmin):
             obj.stock = model.objects.select_for_update().values_list("stock", flat=True).get(pk=obj.pk)
             obj.save()
             if delta:
-                changed = model.objects.filter(pk=obj.pk, stock__gte=-delta).update(stock=F("stock") + delta)
+                filters = {"pk": obj.pk}
+                if delta < 0:
+                    filters["stock__gte"] = -delta
+                else:
+                    filters["stock__lte"] = MAX_STOCK - delta
+                changed = model.objects.filter(**filters).update(stock=F("stock") + delta)
                 if not changed:
-                    self.message_user(request, "Không điều chỉnh tồn kho vì kết quả sẽ âm.", messages.ERROR)
+                    message = (
+                        "Không điều chỉnh tồn kho vì kết quả sẽ âm."
+                        if delta < 0
+                        else f"Không điều chỉnh tồn kho vì kết quả sẽ vượt quá {MAX_STOCK}."
+                    )
+                    self.message_user(request, message, messages.ERROR)
             obj.refresh_from_db(fields=["stock"])
 
 

@@ -43,6 +43,7 @@ def place(request):
         result = services.checkout(
             actor=request.user, checkout_key=form.cleaned_data["checkout_key"], request=request,
             cart_version=form.cleaned_data.get("cart_version", ""),
+            require_cart_version=True,
         )
     except services.CheckoutBusyError as error:
         return _form_response(request, form, status=409, error=str(error))
