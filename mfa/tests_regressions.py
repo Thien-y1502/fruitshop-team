@@ -162,6 +162,7 @@ class ProductionSecretRegressionTests(SimpleTestCase):
             "DB_HOST": "db.example.test", "DB_NAME": "shop", "DB_USER": "shop_app",
             "DB_PASSWORD": "x" * 32,
             "FIELD_ENCRYPTION_KEY": "ZGV2LW9ubHktZmllbGQta2V5LW5vdC1hLXNlY3JldCE=",
+            "DJANGO_TRUSTED_PROXY_CIDRS": "100.100.0.0/17",
         }
         if secret is not None:
             env["DJANGO_SECRET_KEY"] = secret

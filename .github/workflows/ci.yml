@@ -14,35 +14,101 @@ jobs:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
           cache: pip
       - name: System packages for mysqlclient
         run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
       - run: pip install --require-hashes -r requirements.lock
+      - name: Argon2 is available (SR-04)
+        run: python -c "import argon2; from django.conf import settings; settings.configure(); from django.contrib.auth.hashers import Argon2PasswordHasher as H; assert H().encode('x', H().salt()).startswith('argon2')"
       - name: Django checks
         run: |
           python manage.py check
           python manage.py makemigrations --check --dry-run
-      - name: Tests
-        run: python manage.py test
+      - name: Tests (all apps, including TV3 integration suites)
+        run: python manage.py test --noinput
+      - name: DAST script offline tests (QA-05)
+        run: python -B -m unittest discover -s scripts -p "test_*.py" -v
       - name: Production settings load with the staging variables
         run: |
           set -a
           . deploy/staging.env.example
           set +a
+          python manage.py check --deploy --settings=config.settings.production --fail-level WARNING
+      - name: Migrate job settings load with its documented variables
+        run: |
+          set -a
+          . deploy/migrate-job.env.example
+          set +a
           python manage.py check --settings=config.settings.production
-      - name: Project static checks (TV4, runs once scripts/static_checks.py exists)
-        run: if [ -f scripts/static_checks.py ]; then python scripts/static_checks.py; else echo "not added yet"; fi
+      - name: Project static checks and required production settings (QA-02)
+        run: python scripts/static_checks.py
+
+  mysql:
+    name: MySQL 8.4 runtime grants
+    runs-on: ubuntu-latest
+    env:
+      CERTS: /tmp/mysql-certs
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: System packages for mysqlclient
+        run: sudo apt-get update && sudo apt-get install -y libmysqlclient-dev pkg-config
+      - run: pip install --require-hashes -r requirements.lock
+      - name: Start MySQL 8.4 with TLS only (throwaway CA, SAN IP:127.0.0.1)
+        run: |
+          mkdir -p "$CERTS" && cd "$CERTS"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=ci-mysql-ca" -keyout ca-key.pem -out ca.pem
+          openssl req -newkey rsa:2048 -nodes -subj "/CN=127.0.0.1" -keyout server-key.pem -out server.csr
+          printf "subjectAltName=IP:127.0.0.1\n" > san.ext
+          openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -days 1 -extfile san.ext -out server-cert.pem
+          chmod 644 ./*.pem
+          docker run -d --name mysql -p 127.0.0.1:3306:3306 -e MYSQL_ROOT_PASSWORD="ci-root-$GITHUB_RUN_ID-not-secret" \
+            -v "$CERTS":/certs:ro mysql:8.4 --ssl-ca=/certs/ca.pem --ssl-cert=/certs/server-cert.pem \
+            --ssl-key=/certs/server-key.pem --require-secure-transport=ON --local-infile=OFF
+          for i in $(seq 1 90); do
+            # ping also succeeds against the temporary init server; wait for a real root login.
+            docker exec mysql mysql -uroot -p"ci-root-$GITHUB_RUN_ID-not-secret" -e "SELECT 1" >/dev/null 2>&1 && break
+            sleep 2
+          done
+      - name: Create the migration account and the runtime account (no privileges yet)
+        run: |
+          docker exec -i mysql mysql -uroot -p"ci-root-$GITHUB_RUN_ID-not-secret" <<'SQL'
+          CREATE DATABASE ci_fruitshop CHARACTER SET utf8mb4;
+          CREATE USER 'ci_migrate'@'%' IDENTIFIED BY 'ci-migrate-password-not-secret-0123' REQUIRE SSL;
+          GRANT ALL PRIVILEGES ON ci_fruitshop.* TO 'ci_migrate'@'%' WITH GRANT OPTION;
+          CREATE USER 'ci_app'@'%' IDENTIFIED BY 'ci-app-password-not-secret-012345' REQUIRE SSL;
+          GRANT USAGE ON *.* TO 'ci_app'@'%';
+          SQL
+      - name: Release as the migration account (migrate, grants, report)
+        run: |
+          set -a
+          . deploy/staging.env.example
+          set +a
+          export DB_HOST=127.0.0.1 DB_NAME=ci_fruitshop DB_USER=ci_migrate DB_PASSWORD=ci-migrate-password-not-secret-0123
+          export DB_APP_USER=ci_app DB_SSL_CA="$CERTS/ca.pem"
+          python manage.py release
+      - name: Business flows as the runtime account
+        run: |
+          set -a
+          . deploy/staging.env.example
+          set +a
+          export DB_HOST=127.0.0.1 DB_NAME=ci_fruitshop DB_USER=ci_app DB_PASSWORD=ci-app-password-not-secret-012345
+          export DB_SSL_CA="$CERTS/ca.pem" CI_RUNTIME_GRANTS=1 DB_APP_USER=ci_app
+          python scripts/ci_runtime_grants.py
 
   security:
     name: Security scans
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
       - run: pip install bandit==1.9.4 pip-audit==2.10.1 semgrep==1.182.1

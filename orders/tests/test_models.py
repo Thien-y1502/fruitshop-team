@@ -95,7 +95,7 @@ class CheckoutValidationTests(SimpleTestCase):
         self.assertEqual(parse_checkout_key(str(key)), key)
         form = CheckoutForm({"checkout_key": str(key), "total": "-1", "status": "completed"})
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(form.cleaned_data, {"checkout_key": key})
+        self.assertEqual(form.cleaned_data, {"checkout_key": key, "cart_version": ""})
 
     def test_bad_keys_are_never_replaced(self):
         key = uuid4()

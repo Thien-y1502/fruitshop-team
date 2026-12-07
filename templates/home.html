@@ -1,69 +1,75 @@
-
 {% extends "base.html" %}
 
 {% block title %}Trang chủ | Secure Fruit Shop{% endblock %}
 
 {% block content %}
 <section class="hero">
-    <p class="hero-label">CỬA HÀNG TRÁI CÂY TRỰC TUYẾN</p>
+    <p class="hero-label">
+        CỬA HÀNG TRÁI CÂY TRỰC TUYẾN
+    </p>
 
-    <h1>Chào mừng đến với Secure Fruit Shop</h1>
+    <h1>Trái cây tươi cho mỗi ngày</h1>
 
     <p class="hero-description">
-        Khám phá và mua sắm trái cây tươi.
-        Hệ thống được xây dựng với các cơ chế bảo mật
-        nhằm bảo vệ tài khoản và giao dịch của khách hàng.
+        Khám phá sản phẩm, chọn trái cây yêu thích
+        và quản lý đơn hàng dễ dàng tại Secure Fruit Shop.
     </p>
 
     <div class="hero-actions">
+        <a href="{% url 'catalog:list' %}"
+           class="primary-button">
+            Mua sắm ngay
+        </a>
+
         {% if request.user.is_authenticated %}
-            <a href="{% url 'accounts:dashboard' %}"
-               class="primary-button">
-                Tài khoản của tôi
+            <a href="{% url 'cart:detail' %}"
+               class="secondary-button">
+                Xem giỏ hàng
             </a>
         {% else %}
             <a href="{% url 'accounts:register' %}"
-               class="primary-button">
-                Đăng ký ngay
-            </a>
-
-            <a href="{% url 'accounts:login' %}"
                class="secondary-button">
-                Đăng nhập
+                Tạo tài khoản
             </a>
         {% endif %}
     </div>
 </section>
 
-<section class="features" aria-label="Chức năng cửa hàng">
+<section class="features" aria-label="Khám phá cửa hàng">
     <article class="feature-card">
         <h2>Sản phẩm trái cây</h2>
         <p>
-            Khám phá danh mục sản phẩm, tìm kiếm và
-            lựa chọn trái cây theo nhu cầu.
+            Xem danh mục, tìm kiếm và lựa chọn
+            sản phẩm phù hợp.
         </p>
-        <p class="feature-status">Đang hoàn thiện</p>
+        <a class="feature-link"
+           href="{% url 'catalog:list' %}">
+            Khám phá sản phẩm →
+        </a>
     </article>
 
     <article class="feature-card">
         <h2>Giỏ hàng</h2>
         <p>
-            Quản lý sản phẩm đã chọn và theo dõi
-            số lượng trước khi đặt hàng.
+            Quản lý số lượng và kiểm tra
+            tổng tiền trước khi đặt hàng.
         </p>
-        <p class="feature-status">Đang tích hợp</p>
+        <a class="feature-link"
+           href="{% url 'cart:detail' %}">
+            Đi đến giỏ hàng →
+        </a>
     </article>
 
     <article class="feature-card">
-        <h2>Bảo mật tài khoản</h2>
+        <h2>Đơn hàng của tôi</h2>
         <p>
-            Hỗ trợ xác thực và kiểm soát
-            truy cập để bảo vệ người dùng.
+            Theo dõi lịch sử, xem chi tiết
+            và quản lý trạng thái đơn hàng.
         </p>
+        <a class="feature-link"
+           href="{% url 'orders:list' %}">
+            Xem đơn hàng →
+        </a>
     </article>
 </section>
-
-<p class="version-info">
-    Phiên bản hệ thống: <code>{{ version }}</code>
-</p>
 {% endblock %}

@@ -13,11 +13,16 @@ from django.db import transaction
 logger = logging.getLogger("security.orders")
 
 
-def record_order_placed(*, actor, order):
+def request_kwargs(request):
+    """Pass ``request`` on only when there is one, so the IP/User-Agent reach the audit (SR-19)."""
+    return {} if request is None else {"request": request}
+
+
+def record_order_placed(*, actor, order, request=None):
     if apps.is_installed("audit"):
         from audit.services import record_event
 
-        record_event(actor, "order_placed", "Order", order.pk)
+        record_event(request, "order_placed", actor=actor, object_type="Order", object_id=order.pk)
     else:
         actor_id, order_id = actor.pk, order.pk
         transaction.on_commit(
@@ -26,7 +31,7 @@ def record_order_placed(*, actor, order):
         )
 
 
-def record_order_transition(*, actor, order):
+def record_order_transition(*, actor, order, request=None):
     """Emit only after an actual lifecycle change, within its transaction."""
     event_type = {
         "confirmed": "order_confirmed", "shipped": "order_shipped",
@@ -35,7 +40,7 @@ def record_order_transition(*, actor, order):
     if apps.is_installed("audit"):
         from audit.services import record_event
 
-        record_event(actor, event_type, "Order", order.pk)
+        record_event(request, event_type, actor=actor, object_type="Order", object_id=order.pk)
     else:
         actor_id, order_id = actor.pk, order.pk
         transaction.on_commit(

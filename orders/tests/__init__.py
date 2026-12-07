@@ -1,15 +1,3 @@
-import unittest
-
-from django.apps import apps
-
-
-if not apps.is_installed("orders"):
-    raise unittest.SkipTest(
-        "Orders is not installed in shared settings. Run orders.tests with "
-        "--settings=orders.testing.settings; this skip does not validate Checkout."
-    )
-
-
 from decimal import Decimal
 from uuid import uuid4
 
@@ -19,7 +7,6 @@ from django.test import TestCase
 from cart.models import Cart, CartItem
 from catalog.models import Category, Product
 from orders.models import Order, OrderItem
-
 
 class CheckoutTestCase(TestCase):
     """Real persisted models; no fake Order, inventory or authentication app."""

@@ -111,9 +111,11 @@ class OrdersAdminTests(LifecycleTestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         model_admin = admin.site._registry[Order]
-        self.assertEqual(set(model_admin.get_readonly_fields(response.wsgi_request)), {f.name for f in Order._meta.fields})
+        self.assertTrue(set(model_admin.get_readonly_fields(response.wsgi_request)) >= {f.name for f in Order._meta.fields})
         before = self.state()
-        self.assertEqual(self.client.post(url, {"user": self.other.pk, "total": "0", "status": "completed", "_save": "1"}).status_code, 200)
+        # The detail page is view-only: a forged save is refused outright.
+        self.assertNotContains(response, 'name="_save"')
+        self.assertEqual(self.client.post(url, {"user": self.other.pk, "total": "0", "status": "completed", "_save": "1"}).status_code, 403)
         # Supply a valid inline management form too: the adapter must reject a
         # forged save even after passing the ordinary formset validation layer.
         payload = {"user": self.other.pk, "total": "0", "status": "completed", "_save": "1"}

@@ -143,7 +143,7 @@ class EnrollmentAuthorizationTests(MFATestBase):
     def test_invalid_token_start_is_audited_with_request_context(self):
         self.start("wrong-token")
         event = AuditEvent.objects.filter(event="mfa_enrollment_failed").latest("pk")
-        self.assertEqual(event.username, self.other_staff.username)
+        self.assertEqual(event.subject_hmac, "")
         self.assertEqual(event.ip_address, "127.0.0.1")
 
 
@@ -230,7 +230,8 @@ class ThrottleReviewTests(MFATestBase):
     def test_success_refunds_only_own_slots_and_preserves_prior_failures(self):
         self.attempt(code="000000")
         self.assertRedirects(self.attempt(), self.index_url)
-        self.assertEqual(list(AuthenticationAttempt.objects.values_list("attempts", flat=True)), [1, 1, 1])
+        # ip, identity-ip, account (password step) and totp-user: each keeps the one earlier failure.
+        self.assertEqual(list(AuthenticationAttempt.objects.values_list("attempts", flat=True)), [1, 1, 1, 1])
 
     def test_partial_reservation_does_not_leak_an_ip_slot_when_identity_blocked(self):
         for _ in range(5):
@@ -247,7 +248,18 @@ class ThrottleReviewTests(MFATestBase):
         with mock.patch("mfa.services.timezone.now", return_value=now + timedelta(minutes=16)):
             reserve_attempts("staff", "192.0.2.1")
         release_attempt(old)
-        self.assertEqual(list(AuthenticationAttempt.objects.values_list("attempts", flat=True)), [1, 1])
+        self.assertEqual(list(AuthenticationAttempt.objects.values_list("attempts", flat=True)), [1, 1, 1])
+
+    def test_account_limit_holds_across_rotating_ips(self):
+        for i in range(30):
+            self.assertIsNotNone(reserve_attempts("staff", f"198.18.0.{i + 1}"))
+        self.assertIsNone(reserve_attempts("staff", "198.18.1.1"))
+        self.assertIsNotNone(reserve_attempts("other-staff", "198.18.1.1"))
+
+    def test_correct_password_and_code_refused_after_distributed_failures(self):
+        for i in range(30):
+            self.attempt(password="WrongPassword-123!", ip=f"198.18.2.{i + 1}")
+        self.assertContains(self.attempt(ip="198.18.3.1"), ERROR)
 
 
 class AuditContextReviewTests(MFATestBase):
@@ -260,7 +272,7 @@ class AuditContextReviewTests(MFATestBase):
         self.assertEqual(events.count(), 6)
         self.assertEqual(events.filter(event="mfa_login_blocked").count(), 1)
         for event in events:
-            self.assertEqual(event.username, "staff")
+            self.assertEqual(event.subject_hmac, "")
             self.assertEqual(event.ip_address, "192.0.2.8")
             self.assertEqual(event.user_agent, "ReviewBrowser/1.0")
             self.assertIsNone(event.actor_id)
@@ -280,6 +292,7 @@ class AuditContextReviewTests(MFATestBase):
                 "username": "fake\nINFO forged", "password": PASSWORD, "code": "123456",
             }, HTTP_USER_AGENT="Browser\r\nforged" + "x" * 600)
         message = logs.records[0].getMessage()
+        self.assertNotIn("fake", message)
         self.assertNotIn("\n", message)
         self.assertNotIn("\r", message)
         self.assertNotIn(PASSWORD, message)

@@ -1,7 +1,8 @@
 """Orders reads and atomic lifecycle mutations; never rewrite order snapshots.
 
-Lock order: distinct Users by PK, Products by PK (cancellation only), Order,
-OrderItems by PK. The User mutex is shared with Checkout and Cart.
+Lock order: distinct Users by PK, Products by PK (cancellation only), Order.
+OrderItems are append-only: read them without a locking clause (DR-03).
+The User mutex is shared with Checkout and Cart.
 Actor-only APIs enforce current permissions; session MFA belongs to TV2 Admin.
 """
 from contextlib import contextmanager
@@ -132,7 +133,7 @@ def list_orders(*, actor, page=1):
     return result
 
 
-def transition_order(*, order_id, actor, target_status):
+def transition_order(*, order_id, actor, target_status, request=None):
     user = _active_actor(actor)
     _staff_permission(user)  # Unauthorized staff must not probe order existence.
     selected_id = parse_object_id(order_id)
@@ -151,14 +152,15 @@ def transition_order(*, order_id, actor, target_status):
         if order.status != sources[target_status]:
             raise ValidationError("Không thể chuyển đơn hàng theo quy trình này.")
         _change_status(order, target_status)
-        events.record_order_transition(actor=current_actor, order=order)
+        events.record_order_transition(actor=current_actor, order=order, **events.request_kwargs(request))
     return TransitionResult(order.pk, order.status, True)
 
 
-def _line_set(order_id, *, lock=False):
+def _line_set(order_id):
+    # Runtime grants are SELECT/INSERT only. MySQL locking reads would require
+    # extra privileges. The locked owner/Order serialize lifecycle operations;
+    # compare immutable lines again to reject changes outside that protocol.
     query = OrderItem.objects.filter(order_id=order_id).order_by("pk")
-    if lock:
-        query = query.select_for_update()
     return list(query.values_list("pk", "product_id", "quantity"))
 
 
@@ -172,7 +174,7 @@ def _refund(quantities):
             raise OrderConflictError("Tồn kho đã thay đổi, chưa thể xác nhận kết quả hủy.")
 
 
-def cancel_order(*, order_id, actor):
+def cancel_order(*, order_id, actor, request=None):
     user = _active_actor(actor)
     selected_id = _customer_id(order_id)
     owner_id = Order.objects.filter(pk=selected_id, user_id=user.pk).values_list("user_id", flat=True).first()
@@ -203,7 +205,7 @@ def cancel_order(*, order_id, actor):
                 raise OrderConflictError("Sản phẩm của đơn hàng đã thay đổi.")
             products[product_id] = product
         order = _lock_order(selected_id, owner_id)
-        if order.status != initial.status or _line_set(selected_id, lock=True) != before:
+        if order.status != initial.status or _line_set(selected_id) != before:
             raise OrderConflictError("Trạng thái hoặc các dòng đơn hàng đã thay đổi.")
         for product_id, product in products.items():
             if (isinstance(product.stock, bool) or not isinstance(product.stock, int)
@@ -212,5 +214,5 @@ def cancel_order(*, order_id, actor):
                 raise ValidationError("Tồn kho sau hoàn vượt giới hạn cho phép.")
         _refund(quantities)
         _change_status(order, Order.Status.CANCELLED)
-        events.record_order_transition(actor=current_actor, order=order)
+        events.record_order_transition(actor=current_actor, order=order, **events.request_kwargs(request))
     return TransitionResult(order.pk, order.status, True)

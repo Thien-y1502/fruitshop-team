@@ -8,7 +8,7 @@ from unittest import mock
 
 from django.apps import apps
 from django.db import DatabaseError, connection, transaction
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 from django.contrib.auth import get_user_model
 from catalog.models import Category, Product
 from cart.models import Cart, CartItem
@@ -80,7 +80,7 @@ class LifecycleAuditTests(LifecycleTestCase):
 
     def test_installed_api_observes_mutation_inside_transaction(self):
         observed = []
-        def record(actor, event_type, object_type, object_id):
+        def record(request, event_type, *, actor, object_type, object_id):
             self.assertTrue(connection.in_atomic_block)
             self.assertEqual(Order.objects.get(pk=object_id).status, "cancelled")
             observed.append((actor.pk, event_type, object_type, object_id))
@@ -230,6 +230,7 @@ class LifecycleInstalledAuditTests(LifecycleTestCase):
         self.assertEqual(callbacks, [])
         self.assertEqual(self.stream.getvalue(), "")
 
+    @tag("sqlite_audit_fault")
     def test_database_rejection_rolls_back_transition_and_refund_and_allows_retry(self):
         for operation in (lambda: self.transition(self.order), lambda: self.cancel(self.order)):
             before = self.state()

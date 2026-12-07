@@ -1,4 +1,5 @@
 """Authentication, CSRF, owned receipts, tamper resistance and response recovery."""
+import re
 from decimal import Decimal
 from unittest import mock
 from uuid import uuid4
@@ -22,6 +23,10 @@ class CheckoutHTTPTests(CheckoutTestCase):
         self.place_url = reverse("checkout:place")
         self.client.force_login(self.owner)
 
+    def _cart_version(self, client=None):
+        html = (client or self.client).get(self.review_url).content.decode()
+        return re.search(r'name="cart_version" value="([0-9a-f]{64})"', html).group(1)
+
     def test_review_and_head_do_not_mutate_or_reserve_a_key(self):
         self.make_cart()
         before = self.state()
@@ -40,7 +45,7 @@ class CheckoutHTTPTests(CheckoutTestCase):
     def test_success_and_replay_redirect_303_to_same_owned_receipt(self):
         self.make_cart()
         key = str(uuid4())
-        first = self.client.post(self.place_url, {"checkout_key": key})
+        first = self.client.post(self.place_url, {"checkout_key": key, "cart_version": self._cart_version()})
         self.assertEqual(first.status_code, 303)
         order = Order.objects.get()
         self.assertEqual(first["Location"], reverse("checkout:receipt", args=[order.pk]))
@@ -58,7 +63,7 @@ class CheckoutHTTPTests(CheckoutTestCase):
         Product.objects.filter(pk=self.product.pk).update(is_active=False)
         before = self.state()
         key = str(uuid4())
-        response = self.client.post(self.place_url, {"checkout_key": key})
+        response = self.client.post(self.place_url, {"checkout_key": key, "cart_version": self._cart_version()})
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.context["form"]["checkout_key"].value(), key)
         self.assertEqual(self.state(), before)
@@ -84,7 +89,8 @@ class CheckoutHTTPTests(CheckoutTestCase):
         other_cart = self.make_cart(actor=self.other, lines=[(self.second_product, 1)])
         key = str(uuid4())
         response = self.client.post(self.place_url, {
-            "checkout_key": key, "user_id": self.other.pk, "cart_id": other_cart.pk,
+            "checkout_key": key, "cart_version": self._cart_version(),
+            "user_id": self.other.pk, "cart_id": other_cart.pk,
             "product_id": self.second_product.pk, "product_ids": [self.second_product.pk],
             "quantity": "100", "price": "0", "total": "0", "status": "completed",
             "order_id": "999999", "next": "https://example.invalid/",
@@ -100,7 +106,9 @@ class CheckoutHTTPTests(CheckoutTestCase):
         self.make_cart(lines=[(self.product, 1), (self.second_product, 1)])
         Product.objects.filter(pk=self.second_product.pk).update(is_active=False)
         before = self.state()
-        response = self.client.post(self.place_url, {"checkout_key": str(uuid4()), "product_id": self.product.pk})
+        response = self.client.post(self.place_url, {
+            "checkout_key": str(uuid4()), "cart_version": self._cart_version(), "product_id": self.product.pk,
+        })
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.state(), before)
 
@@ -178,19 +186,23 @@ class CheckoutHTTPTests(CheckoutTestCase):
         before = self.state()
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.owner)
-        client.get(self.review_url)
+        version = self._cart_version(client)
         key = str(uuid4())
-        self.assertEqual(client.post(self.place_url, {"checkout_key": key}).status_code, 403)
-        self.assertEqual(client.post(self.place_url, {"checkout_key": key, "csrfmiddlewaretoken": "x" * 32}).status_code, 403)
+        self.assertEqual(client.post(self.place_url, {"checkout_key": key, "cart_version": version}).status_code, 403)
+        self.assertEqual(client.post(self.place_url, {
+            "checkout_key": key, "cart_version": version, "csrfmiddlewaretoken": "x" * 32,
+        }).status_code, 403)
         self.assertEqual(self.state(), before)
         token = client.cookies["csrftoken"].value
-        self.assertEqual(client.post(self.place_url, {"checkout_key": key, "csrfmiddlewaretoken": token}).status_code, 303)
+        self.assertEqual(client.post(self.place_url, {
+            "checkout_key": key, "cart_version": version, "csrfmiddlewaretoken": token,
+        }).status_code, 303)
 
     def test_snapshot_html_is_escaped_and_later_product_changes_do_not_rewrite_it(self):
         payload = "<script>alert(1)</script>"
         Product.objects.filter(pk=self.product.pk).update(name=payload)
         self.make_cart()
-        response = self.client.post(self.place_url, {"checkout_key": str(uuid4())})
+        response = self.client.post(self.place_url, {"checkout_key": str(uuid4()), "cart_version": self._cart_version()})
         Product.objects.filter(pk=self.product.pk).update(name="Tên khác", price=Decimal("1.00"))
         receipt = self.client.get(response["Location"])
         self.assertContains(receipt, "&lt;script&gt;alert(1)&lt;/script&gt;")
@@ -223,10 +235,13 @@ class CheckoutHTTPTests(CheckoutTestCase):
         self.assertEqual(response.context["form"]["checkout_key"].value(), key)
         self.assertEqual(self.state(), before)
 
-    def test_no_lifecycle_or_admin_endpoints_are_mounted(self):
+    def test_checkout_routes_and_shared_error_navigation_contract(self):
         order = self.make_order()
         before = self.state()
-        for path in (f"/orders/{order.pk}/cancel/", f"/orders/{order.pk}/edit/", "/orders/", "/admin/"):
+        self.assertEqual(resolve(self.review_url).view_name, "checkout:review")
+        self.assertEqual(resolve(reverse("home")).view_name, "home")
+        self.assertEqual(resolve(reverse("admin:index")).view_name, "admin:index")
+        for path in (f"/orders/{order.pk}/edit/", "/admin/"):
             with self.subTest(path=path), self.assertRaises(Resolver404):
                 resolve(path)
         self.assertEqual(self.state(), before)

@@ -1,32 +1,34 @@
+"""Customer registration: username and password only (FR-02)."""
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 
+from .validators import USERNAME_HELP, validate_username
+
+DUPLICATE_USERNAME = 'Tên đăng nhập đã được sử dụng.'
+
 
 class RegistrationForm(UserCreationForm):
-    email = forms.EmailField(label='Email', required=True)
-
     class Meta(UserCreationForm.Meta):
         model = get_user_model()
-        fields = ('username', 'email', 'password1', 'password2')
+        fields = ('username',)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields['username']
+        field.label = 'Tên đăng nhập'
+        field.help_text = USERNAME_HELP
+        # Replace Django's UnicodeUsernameValidator: ASCII only, at least 3 characters (SR-08).
+        field.validators = [validate_username]
+        self.fields['password1'].label = 'Mật khẩu'
+        self.fields['password2'].label = 'Nhập lại mật khẩu'
+        self.fields['password2'].help_text = 'Nhập lại đúng mật khẩu ở trên.'
 
     def clean_username(self):
-        username = self.cleaned_data['username']
-        # Standard Django User has a case-sensitive unique DB index.
-        # Prevent confusing case-only duplicates at the UI layer.
+        username = self.cleaned_data['username'].strip()
+        validate_username(username)
+        # Case-only duplicates are refused here; on MySQL the case-insensitive
+        # collation of the unique index also stops concurrent duplicates.
         if get_user_model().objects.filter(username__iexact=username).exists():
-            raise forms.ValidationError('Tên đăng nhập đã được sử dụng.')
+            raise forms.ValidationError(DUPLICATE_USERNAME, code='duplicate_username')
         return username
-
-    def clean_email(self):
-        email = self.cleaned_data['email'].strip().lower()
-        if get_user_model().objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError('Email đã được sử dụng.')
-        return email
-
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.email = self.cleaned_data['email']
-        if commit:
-            user.save()
-        return user

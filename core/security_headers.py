@@ -14,6 +14,12 @@ CSP_POLICY = (
     "frame-ancestors 'none'"
 )
 
+# Restrictive policy for non-HTML responses.
+CSP_NON_HTML_POLICY = (
+    "default-src 'none'; "
+    "frame-ancestors 'none'"
+)
+
 SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
@@ -26,11 +32,11 @@ SECURITY_HEADERS = {
         "payment=(), usb=()"
     ),
     "X-Robots-Tag": "noindex",
-    "Content-Security-Policy-Report-Only": CSP_POLICY,
 }
-
 
 def add_static_security_headers(headers, path, url):
     """Apply security headers to WhiteNoise static responses."""
     for name, value in SECURITY_HEADERS.items():
         headers[name] = value
+
+    headers["Content-Security-Policy"] = CSP_NON_HTML_POLICY

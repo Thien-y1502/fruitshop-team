@@ -30,7 +30,7 @@ class AuthenticationAttempt(models.Model):
 
 class TOTPEnrollmentGrant(models.Model):
     """An operator-issued, expiring, single-use permission to enroll a device."""
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     token_digest = models.CharField(max_length=64)
     auth_hash = models.CharField(max_length=64)
     expires_at = models.DateTimeField()

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}Xác nhận đơn hàng | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="checkout-page">
+    <h1>Xác nhận đơn hàng</h1>
+
+    <p>
+        <a href="{% url 'cart:detail' %}" class="checkout-back">
+            ← Quay lại giỏ hàng
+        </a>
+    </p>
+
+    {% if error %}
+        <div class="checkout-alert" role="alert">
+            <p>{{ error }}</p>
+            <p>
+                Vui lòng kiểm tra kết quả đặt hàng trước
+                khi thực hiện lại thao tác.
+            </p>
+        </div>
+    {% endif %}
+
+    {% if form.errors %}
+        <div class="checkout-alert" role="alert">
+            {% for field in form %}
+                {% for field_error in field.errors %}
+                    <p>{{ field_error }}</p>
+                {% endfor %}
+            {% endfor %}
+
+            {% for field_error in form.non_field_errors %}
+                <p>{{ field_error }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if snapshot %}
+        {% if snapshot.items %}
+            <div class="checkout-items">
+                {% for line in snapshot.items %}
+                    <article class="checkout-item">
+                        <div>
+                            <h2>{{ line.name }}</h2>
+
+                            <p>
+                                Số lượng: {{ line.quantity }}
+                            </p>
+
+                            <p>
+                                Đơn giá: {{ line.unit_price|vnd }}
+                            </p>
+
+                            {% if not line.is_active %}
+                                <p class="checkout-warning">
+                                    Sản phẩm đã ngừng kinh doanh.
+                                </p>
+                            {% endif %}
+
+                            {% if line.quantity > line.stock %}
+                                <p class="checkout-warning">
+                                    Không đủ tồn kho.
+                                </p>
+                            {% endif %}
+                        </div>
+
+                        <strong>
+                            {{ line.line_total|vnd }}
+                        </strong>
+                    </article>
+                {% endfor %}
+            </div>
+
+            <div class="checkout-total">
+                <strong>Tổng tạm tính:</strong>
+                <strong>{{ snapshot.total|vnd }}</strong>
+            </div>
+
+            {% if snapshot.has_unavailable_items %}
+                <div class="checkout-alert" role="alert">
+                    Giỏ hàng có sản phẩm không đủ điều kiện
+                    đặt hàng. Vui lòng quay lại giỏ hàng
+                    để điều chỉnh.
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="checkout-empty">
+                <p>Giỏ hàng đang trống.</p>
+                <a href="{% url 'catalog:list' %}">
+                    Tiếp tục mua sắm
+                </a>
+            </div>
+        {% endif %}
+    {% else %}
+        <div class="checkout-alert" role="status">
+            Không thể hiển thị lại thông tin giỏ hàng
+            trong phản hồi này. Vui lòng kiểm tra lịch sử
+            đơn hàng nếu kết quả giao dịch chưa rõ.
+        </div>
+    {% endif %}
+
+    <form method="post"
+          action="{% url 'checkout:place' %}"
+          class="checkout-form">
+
+        {% csrf_token %}
+        {{ form.checkout_key }}
+        {{ form.cart_version }}
+
+        {% if snapshot %}
+            {% if snapshot.items and not snapshot.has_unavailable_items %}
+                <p>
+                    Giá và tồn kho sẽ được hệ thống
+                    kiểm tra lại khi xác nhận đơn hàng.
+                </p>
+
+                <button type="submit">
+                    Xác nhận đặt hàng
+                </button>
+            {% endif %}
+        {% elif error and not form.errors %}
+            <p>
+                Nếu cần thử lại, chỉ sử dụng mã xác nhận
+                của lần đặt hàng hiện tại.
+            </p>
+
+            <button type="submit">
+                Thử lại cùng mã xác nhận
+            </button>
+        {% endif %}
+    </form>
+</section>
+{% endblock %}

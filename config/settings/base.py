@@ -19,8 +19,10 @@ INSTALLED_APPS = [
     "mfa.apps.MFAConfig",
     "accounts",
     "audit",
+    "catalog.apps.CatalogConfig",
+    "cart.apps.CartConfig",
+    "orders.apps.OrdersConfig",
 ]
-
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -52,6 +54,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.app_version",
             ],
         },
     }
@@ -83,9 +86,15 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = 500
 DATA_UPLOAD_MAX_NUMBER_FILES = 0
 
 
-# Shared by Django's admin creation/change/reset forms and createsuperuser.
+# SR-04: Argon2id for new hashes; PBKDF2 kept only so older hashes upgrade on next login.
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+
+# Shared by customer registration, password change, the admin forms and createsuperuser (SR-04: 12-128).
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": "accounts.validators.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
     {"NAME": "mfa.validators.MaximumLengthValidator", "OPTIONS": {"max_length": 128}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
@@ -102,24 +111,28 @@ LOGGING = {
             "formatter": "security_event",
         },
     },
+
     "loggers": {
-        "security.mfa": {"handlers": ["security_console"], "level": "INFO", "propagate": False},
-    },
+        "security.audit": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "security.mfa": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "security.orders": {
+            "handlers": ["security_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+},
+
 }
 
-# TV1 - Authentication and Brute Force Protection
-
-# Maximum failed attempts per IP and username
-TV1_IDENTITY_MAX_FAILURES = 5
-
-# Maximum failed attempts across usernames from one IP
-TV1_IP_MAX_FAILURES = 20
-
-# Time window for counting failed attempts (minutes)
-TV1_FAILURE_WINDOW_MINUTES = 15
-
-# Temporary lockout duration (minutes)
-TV1_LOCKOUT_MINUTES = 15
+# TV1 - login and registration limits are fixed by SR-05 in accounts/lockout.py.
 
 # Customer authentication routes
 LOGIN_URL = "accounts:login"

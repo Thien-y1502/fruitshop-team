@@ -208,16 +208,112 @@ class TV4SecurityHeadersTests(TestCase):
             response,
         )
 
-    def test_admin_csp_remains_report_only(self):
+    def test_admin_csp_enforced(self):
         response = self.client.get(
             reverse("admin:login")
         )
+
         self.assertEqual(response.status_code, 200)
+
         self.assertIn(
+            "Content-Security-Policy",
+            response,
+        )
+
+        self.assertNotIn(
             "Content-Security-Policy-Report-Only",
             response,
         )
-        self.assertNotIn(
-            "Content-Security-Policy",
-            response,
+
+        policy = response["Content-Security-Policy"]
+
+        self.assertIn("script-src 'self'", policy)
+        self.assertIn("style-src 'self'", policy)
+        self.assertNotIn("'unsafe-inline'", policy)
+        self.assertNotIn("'unsafe-eval'", policy)
+
+    def test_referrer_policy(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Referrer-Policy"],
+            "same-origin",
+        )
+
+    def test_cross_origin_opener_policy(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Cross-Origin-Opener-Policy"],
+            "same-origin",
+        )
+
+    def test_permissions_policy(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+
+        policy = response["Permissions-Policy"]
+
+        restricted_features = [
+            "camera",
+            "microphone",
+            "geolocation",
+            "payment",
+            "usb",
+        ]
+
+        for feature in restricted_features:
+            with self.subTest(feature=feature):
+                self.assertIn(
+                    f"{feature}=()",
+                    policy,
+                )
+
+    def test_non_html_csp_enforced(self):
+        paths = [
+            "/healthz",
+            "/robots.txt",
+        ]
+
+        for path in paths:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+
+                self.assertEqual(response.status_code, 200)
+
+                self.assertIn(
+                    "Content-Security-Policy",
+                    response,
+                )
+
+                policy = response["Content-Security-Policy"]
+
+                self.assertIn("default-src 'none'", policy)
+                self.assertIn("frame-ancestors 'none'", policy)
+
+                self.assertNotIn(
+                    "Content-Security-Policy-Report-Only",
+                    response,
+                )
+
+    def test_static_csp_enforced(self):
+        headers = Headers([])
+
+        add_static_security_headers(
+            headers,
+            "site.css",
+            "/static/css/site.css",
+        )
+
+        policy = headers.get("Content-Security-Policy")
+
+        self.assertIsNotNone(policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
+
+        self.assertIsNone(
+            headers.get("Content-Security-Policy-Report-Only")
         )

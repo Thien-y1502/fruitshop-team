@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+import hmac
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -167,7 +168,15 @@ def _clear_cart(cart, items):
     cart.save(update_fields=["updated_at"])
 
 
-def checkout(*, actor, checkout_key):
+def cart_fingerprint(lines):
+    """HMAC of (product, quantity, unit price) for every line: what the customer saw on review."""
+    from django.utils.crypto import salted_hmac
+
+    parts = sorted(f"{line.product_id}:{int(line.quantity)}:{Decimal(line.unit_price):.2f}" for line in lines)
+    return salted_hmac("orders.cart_version", ";".join(parts), algorithm="sha256").hexdigest()
+
+
+def checkout(*, actor, checkout_key, request=None, cart_version="", require_cart_version=False):
     _authenticated(actor)
     key = parse_checkout_key(checkout_key)
     with _checkout_transaction():
@@ -178,6 +187,16 @@ def checkout(*, actor, checkout_key):
         cart = _lock_cart(user)
         items, products = _lock_cart_lines(cart)
         lines = _prepare_lines(items, products)
+        if require_cart_version and not cart_version:
+            raise ValidationError("Vui lòng xem lại giỏ hàng trước khi đặt.", code="missing_cart_version")
+        if cart_version and not (
+            isinstance(cart_version, str)
+            and cart_version.isascii()
+            and hmac.compare_digest(cart_fingerprint(lines), cart_version)
+        ):
+            # Prices or lines changed after the review page: nothing is written (FR-05).
+            raise ValidationError("Giá hoặc giỏ hàng đã thay đổi. Vui lòng kiểm tra lại trước khi đặt.",
+                                  code="cart_changed")
         if Order.objects.filter(user_id=user.pk, status=Order.Status.PENDING).count() >= 5:
             raise ValidationError("Bạn đã có tối đa 5 đơn đang chờ xác nhận.", code="pending_limit")
         total = sum((line.line_total for line in lines), Decimal("0.00"))
@@ -188,7 +207,7 @@ def checkout(*, actor, checkout_key):
         _save_order_items(order, lines)
         _deduct_stock(lines)
         _clear_cart(cart, items)
-        events.record_order_placed(actor=user, order=order)
+        events.record_order_placed(actor=user, order=order, **events.request_kwargs(request))
     return CheckoutResult(order.pk, True)
 
 

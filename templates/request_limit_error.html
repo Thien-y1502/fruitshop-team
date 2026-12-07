@@ -1,0 +1,36 @@
+
+{% load static %}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ error_code }} - {{ title }} | Secure Fruit Shop</title>
+    <link rel="stylesheet" href="{% static 'css/site.css' %}">
+</head>
+<body>
+    <header class="site-header">
+        <div class="header-inner">
+            <a href="{% url 'home' %}" class="brand">
+                Secure Fruit Shop
+            </a>
+        </div>
+    </header>
+
+    <main class="site-main">
+        <section class="error-page" role="alert">
+            <p class="error-code">{{ error_code }}</p>
+            <h1>{{ title }}</h1>
+            <p>{{ description }}</p>
+
+            <a href="{% url 'home' %}" class="primary-button">
+                Về trang chủ
+            </a>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>Secure Fruit Shop - Đồ án An toàn ứng dụng Web và CSDL</p>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load money %}
+
+{% block title %}Chi tiết đơn hàng | Secure Fruit Shop{% endblock %}
+
+{% block content %}
+<section class="order-detail-page">
+    <p>
+        <a href="{% url 'orders:list' %}" class="orders-back">
+            ← Quay lại lịch sử đơn hàng
+        </a>
+    </p>
+
+    <article class="order-detail-card">
+        <h1>Chi tiết đơn hàng #{{ receipt.order_id }}</h1>
+
+        <div class="order-detail-meta">
+            <p>
+                <strong>Trạng thái:</strong>
+                {{ receipt.status_label }}
+            </p>
+
+            <p>
+                <strong>Ngày đặt:</strong>
+                <time datetime="{{ receipt.created_at|date:'c' }}">
+                    {{ receipt.created_at|date:"d/m/Y H:i" }}
+                </time>
+            </p>
+        </div>
+
+        <h2>Sản phẩm đã đặt</h2>
+
+        <div class="order-detail-items">
+            {% for line in receipt.items %}
+                <div class="order-detail-row">
+                    <div>
+                        <h3>{{ line.product_name }}</h3>
+                        <p>Số lượng: {{ line.quantity }}</p>
+                        <p>Đơn giá: {{ line.unit_price|vnd }}</p>
+                    </div>
+
+                    <strong>{{ line.line_total|vnd }}</strong>
+                </div>
+            {% empty %}
+                <p>Không có thông tin sản phẩm.</p>
+            {% endfor %}
+        </div>
+
+        <div class="order-detail-total">
+            <strong>Tổng tiền:</strong>
+            <strong>{{ receipt.total|vnd }}</strong>
+        </div>
+
+        {% if can_cancel %}
+            <div class="order-detail-actions">
+                <p>
+                    Đơn hàng đang ở trạng thái cho phép
+                    yêu cầu hủy.
+                </p>
+
+                <form method="post"
+                      action="{% url 'orders:cancel' order_id=receipt.order_id %}">
+                    {% csrf_token %}
+
+                    <button type="submit" class="order-cancel-button">
+                        Hủy đơn hàng
+                    </button>
+                </form>
+            </div>
+        {% else %}
+            <p class="order-detail-note">
+                Không thể hủy đơn hàng ở trạng thái hiện tại.
+            </p>
+        {% endif %}
+    </article>
+</section>
+{% endblock %}

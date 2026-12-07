@@ -1,7 +1,9 @@
 from config.settings.dev import *  # noqa: F403
 
 
-INSTALLED_APPS = [*INSTALLED_APPS, "catalog.apps.CatalogConfig"]  # noqa: F405
+INSTALLED_APPS = list(INSTALLED_APPS)  # noqa: F405
+if not any(app == "catalog" or app.startswith("catalog.") for app in INSTALLED_APPS):
+    INSTALLED_APPS.append("catalog.apps.CatalogConfig")
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",

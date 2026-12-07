@@ -1,5 +1,6 @@
-Django==5.2.18
+Django==5.2.19
+argon2-cffi==25.1.0
 cryptography==50.0.2
 gunicorn==26.2.0
-mysqlclient==2.3.0
+mysqlclient==2.3.2
 whitenoise==6.12.0

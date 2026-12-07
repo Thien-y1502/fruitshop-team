@@ -3,6 +3,7 @@ import io
 from decimal import Decimal
 
 from django.contrib import admin
+from django.apps import apps
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -129,7 +130,7 @@ class CatalogAdminIntegrationTests(MFATestBase):
 
     def test_inventory_can_edit_stock_price_and_deactivate(self):
         self.inventory_login()
-        data = self.form_data(name="Xoài mới", price="70000.00", stock="20")
+        data = self.form_data(name="Xoài mới", price="70000.00", stock_delta="10")
         del data["is_active"]
         response = self.client.post(self.change_url, data)
         self.assertEqual(response.status_code, 302)
@@ -149,12 +150,18 @@ class CatalogAdminIntegrationTests(MFATestBase):
         self.assertEqual(self.client.post(category_delete, {"post": "yes"}).status_code, 302)
         self.assertFalse(Category.objects.filter(pk=self.category.pk).exists())
 
-    def test_manager_and_orders_roles_still_require_orders_app(self):
+    def test_manager_and_orders_roles_require_actual_orders_permissions(self):
         for role in ("manager", "orders"):
-            with self.subTest(role=role), self.assertRaises(CommandError):
-                call_command("set_staff_role", str(self.customer.pk), role, stdout=io.StringIO())
-        self.customer.refresh_from_db()
-        self.assertFalse(self.customer.is_staff)
+            with self.subTest(role=role):
+                if apps.is_installed("orders"):
+                    call_command("set_staff_role", str(self.customer.pk), role, stdout=io.StringIO())
+                    self.customer.refresh_from_db()
+                    self.assertTrue(self.customer.has_perm("orders.change_order"))
+                else:
+                    with self.assertRaises(CommandError):
+                        call_command("set_staff_role", str(self.customer.pk), role, stdout=io.StringIO())
+                    self.customer.refresh_from_db()
+                    self.assertFalse(self.customer.is_staff)
 
     def test_invalid_admin_form_does_not_change_database(self):
         self.inventory_login()
@@ -162,8 +169,8 @@ class CatalogAdminIntegrationTests(MFATestBase):
             ({"price": "-1.00"}, "price"), ({"price": "1.50"}, "price"),
             ({"price": "0.001"}, "price"), ({"price": "NaN"}, "price"),
             ({"price": "Infinity"}, "price"), ({"price": "10000000000.00"}, "price"),
-            ({"stock": "-1"}, "stock"), ({"stock": "2147483648"}, "stock"),
-            ({"stock": "1.5"}, "stock"), ({"name": "a" * 201}, "name"),
+            ({"stock_delta": "-11"}, "stock_delta"), ({"stock_delta": "2147483648"}, "stock_delta"),
+            ({"stock_delta": "1.5"}, "stock_delta"), ({"name": "a" * 201}, "name"),
             ({"slug": "a" * 161}, "slug"), ({"description": "a" * 2001}, "description"),
         ):
             with self.subTest(changes=changes):
@@ -177,7 +184,7 @@ class CatalogAdminIntegrationTests(MFATestBase):
         client = Client(enforce_csrf_checks=True)
         self.inventory_login(client=client)
         self.assertEqual(client.get(self.change_url).status_code, 200)
-        data = self.form_data(stock="11")
+        data = self.form_data(stock_delta="1")
         self.assertEqual(client.post(self.change_url, data).status_code, 403)
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 10)
@@ -214,7 +221,10 @@ class CatalogAdminIntegrationTests(MFATestBase):
         site = admin.AdminSite()
         for _ in range(2):
             register_shop_admin(site)
-            self.assertEqual(set(site._registry), {Category, Product})
+            expected = {Category, Product}
+            if apps.is_installed("orders"):
+                expected.add(apps.get_model("orders", "Order"))
+            self.assertEqual(set(site._registry), expected)
             self.assertIsInstance(site._registry[Category], CategoryAdmin)
             self.assertIsInstance(site._registry[Product], ProductAdmin)
 

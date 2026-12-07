@@ -219,12 +219,43 @@ class CancellationRecoveryTests(LifecycleTestCase):
         order = self.placed()
         before = self.state()
         original = lifecycle._line_set
-        def changed(order_id, *, lock=False):
-            lines = original(order_id, lock=lock)
-            return [] if lock else lines
+        reads = []
+        def changed(order_id):
+            reads.append(order_id)
+            lines = original(order_id)
+            return [] if len(reads) == 2 else lines
         with mock.patch("orders.lifecycle._line_set", side_effect=changed), self.assertRaises(services.OrderConflictError):
             self.cancel(order)
         self.assertEqual(self.state(), before)
+
+    def test_cancel_never_requests_locking_privileges_on_append_only_items(self):
+        from django.db.models.query import QuerySet
+        from django.test.utils import CaptureQueriesContext
+        from django.db import connection
+        from django.contrib.auth import get_user_model
+        from orders.models import OrderItem
+
+        order = self.placed()
+        original = QuerySet.select_for_update
+        locked = set()
+
+        def restricted(query, *args, **kwargs):
+            # SQLite discards FOR UPDATE during compilation. Guard the ORM
+            # request too, so a regression cannot silently pass on SQLite.
+            self.assertIsNot(query.model, OrderItem, "OrderItem must need SELECT only")
+            locked.add(query.model)
+            return original(query, *args, **kwargs)
+
+        with mock.patch.object(QuerySet, "select_for_update", new=restricted):
+            with CaptureQueriesContext(connection) as queries:
+                self.assertTrue(self.cancel(order).changed)
+                self.assertFalse(self.cancel(order).changed)
+        self.assertTrue({get_user_model(), Product, Order}.issubset(locked))
+        item_reads = [q["sql"] for q in queries if "orders_orderitem" in q["sql"].lower()]
+        self.assertTrue(item_reads)
+        self.assertTrue(all(sql.lstrip().upper().startswith("SELECT") for sql in item_reads))
+        self.assertTrue(all("FOR UPDATE" not in sql.upper() for sql in item_reads))
+        self.assertEqual(Product.objects.get(pk=self.product.pk).stock, 200)
 
     def test_sqlite_lock_code_rolls_back_and_is_validation_subclass(self):
         order = self.placed()

@@ -11,7 +11,7 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.apps import apps
 from django.db import DatabaseError, connection, transaction
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, tag
 
 from cart.models import Cart, CartItem
 from catalog.models import Category, Product
@@ -73,7 +73,7 @@ class CheckoutAuditTests(CheckoutTestCase):
 
     def test_installed_audit_api_runs_in_same_transaction_with_real_order(self):
         observed = []
-        def record(actor, event_type, object_type, object_id):
+        def record(request, event_type, *, actor, object_type, object_id):
             self.assertTrue(connection.in_atomic_block)
             self.assertTrue(Order.objects.filter(pk=object_id).exists())
             self.assertEqual(CartItem.objects.filter(cart__user=actor).count(), 0)
@@ -84,7 +84,8 @@ class CheckoutAuditTests(CheckoutTestCase):
             with mock.patch.dict(sys.modules, self.audit_contract(api)):
                 with self.captureOnCommitCallbacks(execute=True) as callbacks:
                     result = services.checkout(actor=self.owner, checkout_key=uuid4())
-        api.assert_called_once_with(self.owner, "order_placed", "Order", result.order_id)
+        api.assert_called_once_with(None, "order_placed", actor=self.owner, object_type="Order",
+                                    object_id=result.order_id)
         self.assertEqual(observed, [(self.owner.pk, "order_placed", "Order", result.order_id)])
         self.assertEqual(callbacks, [])
         self.assertEqual(self.stream.getvalue(), "")
@@ -219,6 +220,7 @@ class CheckoutInstalledAuditTests(CheckoutTestCase):
         self.assertEqual(callbacks, [])
         self.assertEqual(self.stream.getvalue(), "")
 
+    @tag("sqlite_audit_fault")
     def test_real_database_audit_rejection_rolls_back_and_preserves_key_for_retry(self):
         before = self.state()
         before_audit = list(self.audit_model.objects.order_by("pk").values())
