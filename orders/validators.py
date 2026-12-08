@@ -30,6 +30,23 @@ def validate_checkout_key(value):
     parse_checkout_key(value)
 
 
+def parse_public_order_id(value):
+    if isinstance(value, str) and len(value) == 36:
+        try:
+            parsed = UUID(value)
+        except ValueError as error:
+            raise ValidationError("Mã đơn hàng không hợp lệ.", code="invalid_order_id") from error
+        if str(parsed) != value:
+            raise ValidationError("Mã đơn hàng không hợp lệ.", code="invalid_order_id")
+    elif isinstance(value, UUID):
+        parsed = value
+    else:
+        raise ValidationError("Mã đơn hàng không hợp lệ.", code="invalid_order_id")
+    if parsed.version != 4:
+        raise ValidationError("Mã đơn hàng không hợp lệ.", code="invalid_order_id")
+    return parsed
+
+
 def _validate_money(value, maximum):
     if (
         not isinstance(value, Decimal) or not value.is_finite()

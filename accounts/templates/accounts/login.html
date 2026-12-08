@@ -1,9 +1,9 @@
 {% extends 'accounts/base.html' %}
-{% block title %}Đăng nhập | FruitShop{% endblock %}
+{% block title %}Đăng nhập | Vườn Quả Việt{% endblock %}
 {% block content %}
 <div class="card">
   <h1>Đăng nhập</h1>
-  <p class="sub">Đăng nhập để sử dụng tài khoản FruitShop.</p>
+  <p class="sub">Đăng nhập để sử dụng tài khoản Vườn Quả Việt.</p>
   <form method="post" autocomplete="on">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">

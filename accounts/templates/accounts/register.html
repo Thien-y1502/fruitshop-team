@@ -1,9 +1,9 @@
 {% extends 'accounts/base.html' %}
-{% block title %}Đăng ký | FruitShop{% endblock %}
+{% block title %}Đăng ký | Vườn Quả Việt{% endblock %}
 {% block content %}
 <div class="card">
   <h1>Tạo tài khoản</h1>
-  <p class="sub">Đăng ký tài khoản khách hàng FruitShop.</p>
+  <p class="sub">Đăng ký tài khoản khách hàng Vườn Quả Việt.</p>
   <form method="post" autocomplete="on">
     {% csrf_token %}
     {% for field in form %}

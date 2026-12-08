@@ -119,3 +119,44 @@ class TV4ProductionSettingsTests(SimpleTestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Fernet", result.stderr)
 
+    def test_admin_hosts_must_be_in_allowed_hosts(self):
+        result = self.load_production(
+            DJANGO_ALLOWED_HOSTS="shop.example.com",
+            DJANGO_ADMIN_HOSTS="ops.example.com",
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ImproperlyConfigured", result.stderr)
+
+    def test_valid_admin_hosts_in_allowed_hosts(self):
+        result = self.load_production(
+            DJANGO_ALLOWED_HOSTS="shop.example.com,ops.example.com",
+            DJANGO_ADMIN_HOSTS="ops.example.com",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_invalid_admin_hosts_rejected(self):
+        for bad_host in ("*.example.com", ".example.com", "bad..example.com", "ops.example.com:8000"):
+            with self.subTest(bad_host=bad_host):
+                result = self.load_production(
+                    DJANGO_ALLOWED_HOSTS="shop.example.com",
+                    DJANGO_ADMIN_HOSTS=bad_host,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ImproperlyConfigured", result.stderr)
+
+    def test_short_edge_proxy_header_value_rejected(self):
+        result = self.load_production(DJANGO_EDGE_PROXY_SECRET="too-short")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ImproperlyConfigured", result.stderr)
+
+    def test_valid_edge_proxy_header_value_accepted(self):
+        result = self.load_production(DJANGO_EDGE_PROXY_SECRET="e" * 40)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_empty_edge_proxy_and_admin_hosts_accepted(self):
+        result = self.load_production(
+            DJANGO_ADMIN_HOSTS="",
+            DJANGO_EDGE_PROXY_SECRET="",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+

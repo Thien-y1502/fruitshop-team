@@ -9,3 +9,4 @@ staticfiles
 docs
 .env
 .env.*
+deploy/vercel-edge

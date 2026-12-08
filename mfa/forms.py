@@ -3,7 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm
 
 
 class StaffCredentialsForm(forms.Form):
-    username = forms.RegexField(r"\A[A-Za-z0-9_@.+-]+\Z", label="Tên đăng nhập", max_length=150,
+    username = forms.RegexField(r"\A[A-Za-z0-9_@.+-]+\Z", label="Tên đăng nhập hoặc email quản trị", max_length=150,
                                widget=forms.TextInput(attrs={"autocomplete": "username", "autofocus": True}))
     password = forms.CharField(label="Mật khẩu", max_length=128, strip=False,
                                widget=forms.PasswordInput(attrs={"autocomplete": "current-password"}))

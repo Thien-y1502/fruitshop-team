@@ -1,18 +1,17 @@
-
 {% load static %}
 <!doctype html>
 <html lang="vi">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ error_code }} - {{ title }} | Secure Fruit Shop</title>
+    <title>{{ error_code }} - {{ title }} | Vườn Quả Việt</title>
     <link rel="stylesheet" href="{% static 'css/site.css' %}">
 </head>
 <body>
     <header class="site-header">
         <div class="header-inner">
             <a href="{% url 'home' %}" class="brand">
-                Secure Fruit Shop
+                🍊 Vườn Quả Việt
             </a>
         </div>
     </header>
@@ -30,7 +29,10 @@
     </main>
 
     <footer class="site-footer">
-        <p>Secure Fruit Shop - Đồ án An toàn ứng dụng Web và CSDL</p>
+        <div class="footer-inner">
+            <p class="footer-brand">Vườn Quả Việt — Trái cây đặc sản Việt Nam &amp; nhập khẩu tuyển chọn</p>
+            <p class="footer-meta">Bảo mật giao dịch HTTPS</p>
+        </div>
     </footer>
 </body>
 </html>

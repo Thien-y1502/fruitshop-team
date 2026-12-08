@@ -1,5 +1,7 @@
 import base64
 import io
+import json
+import os
 import sys
 import time
 from datetime import timedelta
@@ -9,7 +11,7 @@ from unittest import mock
 from django.contrib import admin
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import AnonymousUser, Permission
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.management import call_command
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
@@ -20,7 +22,7 @@ from config.settings.admin_security import admin_url_from_env
 from dbsec.crypto import decrypt_text, encrypt_text
 from dbsec.privileges import FORBIDDEN, runtime_grants
 from mfa.events import record_event
-from mfa.forms import CustomerAuthenticationForm
+from mfa.forms import CustomerAuthenticationForm, StaffCredentialsForm
 from mfa.models import AuthenticationAttempt, TOTPDevice, TOTPEnrollmentGrant
 from mfa.services import (MFA_SESSION_KEY, PENDING_SESSION_KEY, bucket_key, consume_code,
                           mark_verified, reserve_attempts)
@@ -90,7 +92,8 @@ class TOTPAlgorithmTests(SimpleTestCase):
 
     def test_uri_escapes_label_and_has_authenticator_parameters(self):
         uri = provisioning_uri(SECRET, "staff+demo")
-        self.assertIn("Secure%20Fruit%20Shop%3Astaff%2Bdemo", uri)
+        self.assertIn("Vuon%20Qua%20Viet%3Astaff%2Bdemo", uri)
+        self.assertIn("issuer=Vuon+Qua+Viet", uri)
         self.assertIn("algorithm=SHA1&digits=6&period=30", uri)
 
 
@@ -649,3 +652,270 @@ class OrderAdminContractTests(SimpleTestCase):
                              ("delete_model", (self.request, None)), ("delete_queryset", (self.request, None))):
             with self.subTest(method=method), self.assertRaises(PermissionDenied):
                 getattr(self.model_admin, method)(*args)
+
+    def test_order_admin_exposes_public_code_and_search_fields(self):
+        self.assertIn("public_code_display", OrderAdmin.list_display)
+        self.assertEqual(OrderAdmin.search_fields, ("public_id", "user__username"))
+        self.assertEqual(self.model_admin.public_code_display(SimpleNamespace(pk=7)), "#7")
+        self.assertEqual(
+            self.model_admin.public_code_display(SimpleNamespace(pk=7, public_code="ORD-1234ABCD")),
+            "ORD-1234ABCD",
+        )
+
+
+class AdminBrandingAndContextTests(SimpleTestCase):
+    def test_admin_site_header_and_each_context_site_url(self):
+        self.assertEqual(admin.site.site_header, "Quản trị Vườn Quả Việt")
+        request = RequestFactory().get("/")
+        request.user = AnonymousUser()
+        with override_settings(ADMIN_HOSTS=()):
+            self.assertEqual(admin.site.each_context(request)["site_url"], admin.site.site_url)
+        with override_settings(ADMIN_HOSTS=("ops-gate-123456.vercel.app",)):
+            self.assertIsNone(admin.site.each_context(request)["site_url"])
+
+    def test_staff_credentials_form_username_label(self):
+        form = StaffCredentialsForm()
+        self.assertEqual(form.fields["username"].label, "Tên đăng nhập hoặc email quản trị")
+
+
+class EmailMFAAuthenticationTests(MFATestBase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.staff.email = "admin.chinh@vuonquaviet.test"
+        cls.staff.save(update_fields=["email"])
+        cls.customer.email = "khach@vuonquaviet.test"
+        cls.customer.save(update_fields=["email"])
+
+    def test_email_login_success_and_case_insensitive(self):
+        for offset, submitted in enumerate(("admin.chinh@vuonquaviet.test", "ADMIN.CHINH@VUONQUAVIET.TEST")):
+            ts = NOW + offset * 30
+            with self.subTest(submitted=submitted):
+                client = Client()
+                with (
+                    mock.patch("mfa.totp.time.time", return_value=ts),
+                    mock.patch("django.core.signing.time.time", return_value=ts),
+                ):
+                    response = client.post(self.login_url, {
+                        "username": submitted,
+                        "password": PASSWORD,
+                        "code": totp(SECRET, ts),
+                    })
+                    self.assertRedirects(response, self.index_url)
+                self.assertIn(MFA_SESSION_KEY, client.session)
+
+    def test_email_login_invalid_password_or_totp_rejected(self):
+        for payload in (
+            {"username": self.staff.email, "password": "wrong-password-123", "code": totp(SECRET)},
+            {"username": self.staff.email, "password": PASSWORD, "code": "000000"},
+        ):
+            with self.subTest(payload=payload):
+                response = self.client.post(self.login_url, payload)
+                self.assertContains(response, ERROR)
+                self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_duplicate_staff_email_rejected_with_dummy_hash(self):
+        self.other_staff.email = self.staff.email.upper()
+        self.other_staff.save(update_fields=["email"])
+        with mock.patch.object(User, "set_password", autospec=True) as dummy_hash:
+            response = self.do_login(username=self.staff.email)
+        self.assertContains(response, ERROR)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertGreaterEqual(dummy_hash.call_count, 1)
+
+    def test_customer_cannot_login_via_email_on_admin_or_customer_endpoint(self):
+        self.assertContains(self.do_login(username=self.customer.email), ERROR)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        # SR-12: customer login path must block staff even if email is supplied.
+        request = RequestFactory().post("/accounts/login/")
+        self.assertIsNone(authenticate(request, username=self.staff.email, password=PASSWORD))
+        customer_login_url = reverse("accounts:login")
+        for identifier in (self.staff.username, self.staff.email):
+            with self.subTest(identifier=identifier):
+                response = self.client.post(customer_login_url, {"username": identifier, "password": PASSWORD})
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("_auth_user_id", self.client.session)
+
+
+class ProvisionAndDeactivateCommandTests(MFATestBase):
+    def test_provision_admin_creates_superuser_with_generated_password_and_totp(self):
+        from audit.models import AuditEvent
+
+        out = io.StringIO()
+        call_command(
+            "provision_admin",
+            "--username", "admin_chinh",
+            "--email", "admin.chinh@vuonquaviet.test",
+            "--superuser",
+            "--generate-password",
+            "--provision-totp",
+            stdout=out,
+        )
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["username"], "admin_chinh")
+        self.assertEqual(data["email"], "admin.chinh@vuonquaviet.test")
+        self.assertIn("password", data)
+        self.assertGreaterEqual(len(data["password"]), 12)
+        self.assertEqual(len(base64.b32decode(data["totp_secret"])), 20)
+        self.assertIn("Vuon%20Qua%20Viet%3Aadmin_chinh", data["provisioning_uri"])
+
+        created_user = User.objects.get(username="admin_chinh")
+        self.assertTrue(created_user.is_staff)
+        self.assertTrue(created_user.is_superuser)
+        self.assertTrue(created_user.is_active)
+        self.assertTrue(created_user.check_password(data["password"]))
+        self.assertTrue(TOTPDevice.objects.filter(user=created_user, is_active=True).exists())
+        self.assertTrue(AuditEvent.objects.filter(event="admin_user_added", object_id=str(created_user.pk)).exists())
+        self.assertTrue(AuditEvent.objects.filter(event="mfa_enrollment_success").exists())
+
+        # End-to-end admin login using email + generated password + generated TOTP secret.
+        client = Client()
+        response = client.post(self.login_url, {
+            "username": data["email"],
+            "password": data["password"],
+            "code": totp(data["totp_secret"]),
+        })
+        self.assertRedirects(response, self.index_url)
+
+    def test_provision_admin_creates_role_staff_from_env_password(self):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"PROVISION_ADMIN_PASSWORD": "Strong-Role-Pass!9021"}):
+            call_command(
+                "provision_admin",
+                "--username", "order_ops",
+                "--email", "orders@vuonquaviet.test",
+                "--role", "orders",
+                stdout=out,
+            )
+        data = json.loads(out.getvalue())
+        self.assertEqual(set(data.keys()), {"username", "email"})
+        user = User.objects.get(username="order_ops")
+        self.assertTrue(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(user.get_all_permissions(), {"orders.view_order", "orders.change_order", "orders.view_orderitem"})
+
+    def test_provision_admin_update_revokes_sessions_and_clears_enrollment_grant(self):
+        from audit.models import AuditEvent
+
+        self.verified_login()
+        TOTPEnrollmentGrant.objects.create(
+            user=self.staff,
+            token_digest="a" * 64,
+            auth_hash="b" * 64,
+            expires_at=timezone.now() + timedelta(minutes=10),
+        )
+        out = io.StringIO()
+        call_command(
+            "provision_admin",
+            "--username", self.staff.username,
+            "--email", "staff.updated@vuonquaviet.test",
+            "--provision-totp",
+            stdout=out,
+        )
+        self.staff.refresh_from_db()
+        self.assertEqual(self.staff.email, "staff.updated@vuonquaviet.test")
+        self.assertTrue(self.staff.check_password(PASSWORD))
+        self.assertFalse(TOTPEnrollmentGrant.objects.filter(user=self.staff).exists())
+        self.assertEqual(self.client.get(self.index_url).status_code, 302)
+        self.assertTrue(AuditEvent.objects.filter(event="admin_user_changed", object_id=str(self.staff.pk)).exists())
+
+    def test_provision_admin_validation_errors(self):
+        from django.core.management.base import CommandError
+
+        self.customer.email = "taken@vuonquaviet.test"
+        self.customer.save(update_fields=["email"])
+
+        with self.assertRaises(CommandError):
+            call_command(
+                "provision_admin",
+                "--username", "badcombo",
+                "--email", "badcombo@vuonquaviet.test",
+                "--superuser",
+                "--role", "orders",
+                "--generate-password",
+            )
+        with self.assertRaises(CommandError):
+            call_command(
+                "provision_admin",
+                "--username", "аdmin",
+                "--email", "lookalike@vuonquaviet.test",
+                "--superuser",
+                "--generate-password",
+            )
+        with self.assertRaises(CommandError):
+            call_command(
+                "provision_admin",
+                "--username", "validuser",
+                "--email", "not-an-email",
+                "--superuser",
+                "--generate-password",
+            )
+        with self.assertRaises(CommandError):
+            call_command(
+                "provision_admin",
+                "--username", "dupemail",
+                "--email", "TAKEN@vuonquaviet.test",
+                "--superuser",
+                "--generate-password",
+            )
+        with mock.patch.dict(os.environ, {"PROVISION_ADMIN_PASSWORD": ""}):
+            with self.assertRaises(CommandError):
+                call_command(
+                    "provision_admin",
+                    "--username", "nopass",
+                    "--email", "nopass@vuonquaviet.test",
+                    "--superuser",
+                )
+        with self.assertRaises(CommandError):
+            call_command(
+                "provision_admin",
+                "--username", self.staff.username.upper(),
+                "--email", "casecollision@vuonquaviet.test",
+                "--superuser",
+                "--generate-password",
+            )
+        with mock.patch.dict(os.environ, {"PROVISION_ADMIN_PASSWORD": "short"}):
+            with self.assertRaises(CommandError):
+                call_command(
+                    "provision_admin",
+                    "--username", "weakpass",
+                    "--email", "weakpass@vuonquaviet.test",
+                    "--superuser",
+                )
+
+    def test_deactivate_staff_by_id_and_username_revokes_device_and_sessions(self):
+        from audit.models import AuditEvent
+
+        self.verified_login(self.staff)
+        call_command("deactivate_staff", str(self.staff.pk), stdout=io.StringIO())
+        self.staff.refresh_from_db()
+        self.assertFalse(self.staff.is_active)
+        self.assertTrue(User.objects.filter(pk=self.staff.pk).exists())
+        self.assertFalse(TOTPDevice.objects.filter(user=self.staff).exists())
+        self.assertEqual(self.client.get(self.index_url).status_code, 302)
+        self.assertTrue(AuditEvent.objects.filter(event="mfa_device_revoked", object_id=str(self.staff.pk)).exists())
+        self.assertTrue(AuditEvent.objects.filter(event="admin_user_changed", object_id=str(self.staff.pk)).exists())
+
+        # Deactivate superuser without TOTPDevice by --username: should not record mfa_device_revoked.
+        AuditEvent.objects.all().delete()
+        call_command("deactivate_staff", "--username", self.superuser.username, stdout=io.StringIO())
+        self.superuser.refresh_from_db()
+        self.assertFalse(self.superuser.is_active)
+        self.assertFalse(AuditEvent.objects.filter(event="mfa_device_revoked").exists())
+        self.assertTrue(AuditEvent.objects.filter(event="admin_user_changed", object_id=str(self.superuser.pk)).exists())
+
+    def test_deactivate_staff_rejects_customers_and_invalid_arguments(self):
+        from django.core.management.base import CommandError
+
+        for args, kwargs in (
+            ((), {}),
+            ((str(self.staff.pk),), {"username": self.staff.username}),
+            ((str(self.customer.pk),), {}),
+            ((), {"username": self.customer.username}),
+            ((), {"username": "nonexistent_staff"}),
+        ):
+            with self.subTest(args=args, kwargs=kwargs), self.assertRaises(CommandError):
+                call_command("deactivate_staff", *args, stdout=io.StringIO(), **kwargs)
+        self.customer.refresh_from_db()
+        self.assertTrue(self.customer.is_active)

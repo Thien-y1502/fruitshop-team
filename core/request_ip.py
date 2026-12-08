@@ -7,6 +7,14 @@ from django.conf import settings
 def client_ip(request):
     if request is None:
         return None
+    if getattr(request, "_verified_edge_proxy", False):
+        raw_edge_ip = request.META.get("HTTP_X_EDGE_CLIENT_IP", "")
+        if not isinstance(raw_edge_ip, str):
+            return None
+        try:
+            return str(ip_address(raw_edge_ip.strip()))
+        except (ValueError, TypeError):
+            return None
     try:
         peer = ip_address(request.META.get("REMOTE_ADDR", ""))
     except (ValueError, TypeError):

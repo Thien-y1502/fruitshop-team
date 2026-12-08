@@ -7,6 +7,7 @@ Snapshot values are estimates, never checkout authorization or price snapshots.
 from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -26,6 +27,7 @@ class CartBusyError(Exception):
 @dataclass(frozen=True, slots=True)
 class CartLine:
     item_id: int
+    public_id: UUID
     product_id: int
     name: str
     slug: str
@@ -147,7 +149,7 @@ def get_cart_snapshot(*, actor, cart_id=None):
         if item.quantity > product.stock:
             issues.append("insufficient_stock")
         lines.append(CartLine(
-            item_id=item.pk, product_id=product.pk, name=product.name, slug=product.slug,
+            item_id=item.pk, public_id=item.public_id, product_id=product.pk, name=product.name, slug=product.slug,
             quantity=item.quantity, unit_price=product.price, line_total=product.price * item.quantity,
             stock=product.stock, is_active=product.is_active, issues=tuple(issues),
         ))

@@ -249,25 +249,30 @@ class DastOfflineTests(unittest.TestCase):
                 self.assertFalse(scanner.perform(check))
 
     def test_item_cleanup_targets_only_observed_item(self):
+        item_uuid = "11111111-1111-4111-8111-111111111111"
         scanner = dast.Scanner(config(), FakeTransport())
-        scanner.item_id = "123"
+        scanner.item_id = item_uuid
         with mock.patch.object(scanner, "perform", side_effect=dast.Blocked("offline fixture")):
             with mock.patch.object(scanner, "post", return_value=dast.Response(302, [])) as post:
                 report = scanner.run(dry_run=False)
-        post.assert_called_once_with("/cart/items/123/remove/")
+        post.assert_called_once_with(f"/cart/items/{item_uuid}/remove/")
         self.assertEqual(report["cleanup"], "Test item removed")
 
     def test_order_cleanup_is_idempotent_and_never_deletes_order(self):
+        order_uuid = "22222222-2222-4222-8222-222222222222"
         scanner = dast.Scanner(config(), FakeTransport())
-        scanner.order_id = "456"
+        scanner.order_id = order_uuid
         scanner.cleanup = "BLOCKED: cancellation pending"
         with mock.patch.object(scanner, "perform", side_effect=dast.Blocked("offline fixture")):
             with mock.patch.object(scanner, "post", return_value=dast.Response(303, [])) as post:
                 report = scanner.run(dry_run=False)
-        post.assert_called_once_with("/orders/456/cancel/")
+        post.assert_called_once_with(f"/orders/{order_uuid}/cancel/")
         self.assertNotIn("BLOCKED", report["cleanup"])
 
     def test_offline_two_user_checkout_replay_and_cleanup_flow(self):
+        item_uuid = "11111111-1111-4111-8111-111111111111"
+        order_uuid = "22222222-2222-4222-8222-222222222222"
+
         class Site(FakeTransport):
             created = 0
             refunded = 0
@@ -291,7 +296,7 @@ class DastOfflineTests(unittest.TestCase):
                 if method == "POST" and "csrfmiddlewaretoken" not in data:
                     return dast.Response(403, [])
                 if target == "/cart/":
-                    extra = '<form method="post" action="/cart/items/7/remove/"></form>' if site.item and actor == "A" else ""
+                    extra = f'<form method="post" action="/cart/items/{item_uuid}/remove/"></form>' if site.item and actor == "A" else ""
                     return dast.Response(200 if actor else 302, [("Location", "/accounts/login/?next=/cart/")], (csrf + extra).encode())
                 if target == "/cart/add/":
                     if method == "GET":
@@ -300,7 +305,7 @@ class DastOfflineTests(unittest.TestCase):
                         return dast.Response(400, [])
                     site.item = True
                     return dast.Response(302, [])
-                if target == "/cart/items/7/quantity/":
+                if target == f"/cart/items/{item_uuid}/quantity/":
                     return dast.Response(404 if actor == "B" else 302, [])
                 if target == "/checkout/":
                     return dast.Response(200, [], (csrf + '<form><input name="checkout_key" value="KEY"></form>').encode())
@@ -309,18 +314,18 @@ class DastOfflineTests(unittest.TestCase):
                         return dast.Response(405, [])
                     site.created = 1
                     site.item = False
-                    return dast.Response(303, [("Location", "/checkout/receipt/9/")])
-                if target == "/checkout/receipt/9/":
+                    return dast.Response(303, [("Location", f"/checkout/receipt/{order_uuid}/")])
+                if target == f"/checkout/receipt/{order_uuid}/":
                     return dast.Response(200 if actor == "A" else 404, [], b'<output data-order-total="65000.00"></output>')
-                if target == "/orders/9/":
+                if target == f"/orders/{order_uuid}/":
                     return dast.Response(200 if actor == "A" else 404, [])
-                if target == "/orders/9/cancel/":
+                if target == f"/orders/{order_uuid}/cancel/":
                     if method == "GET":
                         return dast.Response(405, [])
                     if actor != "A":
                         return dast.Response(404, [])
                     site.refunded = 1
-                    return dast.Response(303, [("Location", "/orders/9/")])
+                    return dast.Response(303, [("Location", f"/orders/{order_uuid}/")])
                 if target == "/accounts/logout/":
                     if method == "GET":
                         return dast.Response(405, [])

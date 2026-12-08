@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -28,6 +30,7 @@ class CartItem(models.Model):
     cart = models.ForeignKey(
         Cart, on_delete=models.PROTECT, related_name="items", verbose_name="Giỏ hàng"
     )
+    public_id = models.UUIDField("Mã dòng giỏ hàng", default=uuid.uuid4, editable=False, unique=True)
     product = models.ForeignKey(
         "catalog.Product", on_delete=models.PROTECT,
         related_name="cart_items", verbose_name="Sản phẩm",

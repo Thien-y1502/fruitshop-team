@@ -57,13 +57,13 @@ def place(request):
             "Chưa xác nhận được kết quả đặt hàng. Vui lòng thử lại cùng mã Checkout."
         ))
     return HttpResponse(status=303, headers={
-        "Location": reverse("checkout:receipt", args=[result.order_id]),
+        "Location": reverse("checkout:receipt", args=[result.public_id]),
     })
 
 
 @require_safe
 @login_required
-def receipt(request, order_id):
+def receipt(request, order_ref):
     return TemplateResponse(request, "orders/checkout_receipt.html", {
-        "receipt": services.get_receipt(actor=request.user, order_id=order_id),
+        "receipt": services.get_receipt_by_public_id(actor=request.user, public_id=order_ref),
     })

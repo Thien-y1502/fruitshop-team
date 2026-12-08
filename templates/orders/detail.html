@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load money %}
 
-{% block title %}Chi tiết đơn hàng | Secure Fruit Shop{% endblock %}
+{% block title %}Chi tiết đơn hàng | Vườn Quả Việt{% endblock %}
 
 {% block content %}
 <section class="order-detail-page">
@@ -12,7 +12,7 @@
     </p>
 
     <article class="order-detail-card">
-        <h1>Chi tiết đơn hàng #{{ receipt.order_id }}</h1>
+        <h1>Chi tiết đơn hàng {{ receipt.public_code }}</h1>
 
         <div class="order-detail-meta">
             <p>
@@ -59,7 +59,7 @@
                 </p>
 
                 <form method="post"
-                      action="{% url 'orders:cancel' order_id=receipt.order_id %}">
+                      action="{% url 'orders:cancel' order_ref=receipt.public_id %}">
                     {% csrf_token %}
 
                     <button type="submit" class="order-cancel-button">

@@ -1,4 +1,5 @@
 import re
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
 
@@ -23,6 +24,23 @@ def parse_object_id(value):
         value, maximum=MAX_ID, digits=19,
         message="ID không hợp lệ.", code="invalid_id",
     )
+
+
+def parse_public_uuid(value):
+    if isinstance(value, str) and len(value) == 36:
+        try:
+            parsed = UUID(value)
+        except ValueError as error:
+            raise ValidationError("Mã dòng giỏ hàng không hợp lệ.", code="invalid_item_id") from error
+        if str(parsed) != value:
+            raise ValidationError("Mã dòng giỏ hàng không hợp lệ.", code="invalid_item_id")
+    elif isinstance(value, UUID):
+        parsed = value
+    else:
+        raise ValidationError("Mã dòng giỏ hàng không hợp lệ.", code="invalid_item_id")
+    if parsed.version != 4:
+        raise ValidationError("Mã dòng giỏ hàng không hợp lệ.", code="invalid_item_id")
+    return parsed
 
 
 def parse_quantity(value):

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load money %}
 
-{% block title %}Giỏ hàng | Secure Fruit Shop{% endblock %}
+{% block title %}Giỏ hàng | Vườn Quả Việt{% endblock %}
 
 {% block content %}
 <section class="cart-page">
@@ -66,21 +66,21 @@
 
                     <div class="cart-item-actions">
                         <form method="post"
-                              action="{% url 'cart:update' item_id=line.item_id %}">
+                              action="{% url 'cart:update' item_ref=line.public_id %}">
                             {% csrf_token %}
 
-                            <label for="cart-quantity-{{ line.item_id }}">
+                            <label for="cart-quantity-{{ line.public_id }}">
                                 Số lượng
                             </label>
 
                             <input
-                                id="cart-quantity-{{ line.item_id }}"
+                                id="cart-quantity-{{ line.public_id }}"
                                 type="number"
                                 name="quantity"
                                 min="1"
                                 max="100"
                                 step="1"
-                                {% if item_id == line.item_id and form.is_bound %}
+                                {% if item_public_id == line.public_id and form.is_bound %}
                                     value="{{ form.quantity.value|default_if_none:'' }}"
                                 {% else %}
                                     value="{{ line.quantity }}"
@@ -93,7 +93,7 @@
                         </form>
 
                         <form method="post"
-                              action="{% url 'cart:remove' item_id=line.item_id %}">
+                              action="{% url 'cart:remove' item_ref=line.public_id %}">
                             {% csrf_token %}
                             <button type="submit" class="cart-remove">
                                 Xóa sản phẩm
@@ -130,37 +130,5 @@
             </a>
         </div>
     {% endif %}
-
-    <section class="cart-quick-add">
-        <h2>Thêm nhanh theo mã sản phẩm</h2>
-        <p>
-            Bạn có thể xem mã sản phẩm tại trang chi tiết
-            hoặc chọn sản phẩm trực tiếp từ danh sách.
-        </p>
-
-        <form method="post" action="{% url 'cart:add' %}">
-            {% csrf_token %}
-
-            <label for="cart-product-id">Mã sản phẩm</label>
-            <input id="cart-product-id"
-                   type="number"
-                   name="product_id"
-                   min="1"
-                   step="1"
-                   required>
-
-            <label for="cart-add-quantity">Số lượng</label>
-            <input id="cart-add-quantity"
-                   type="number"
-                   name="quantity"
-                   min="1"
-                   max="100"
-                   step="1"
-                   value="1"
-                   required>
-
-            <button type="submit">Thêm vào giỏ</button>
-        </form>
-    </section>
 </section>
 {% endblock %}

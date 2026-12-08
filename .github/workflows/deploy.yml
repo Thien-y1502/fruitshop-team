@@ -66,11 +66,29 @@ jobs:
         if: ${{ vars.DBREPORT_JOB != '' }}
         run: az containerapp job update -g "$RG" -n "$DBREPORT_JOB" --image "$IMAGE" -o none
       - name: Smoke test
+        env:
+          PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
         run: |
           host=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)
           for i in $(seq 1 20); do
-            if curl -fsS "https://$host/healthz" | grep -q ok && curl -fsS "https://$host/" | grep -q "${GITHUB_SHA::7}"                 && curl -fsS "https://$host/san-pham/" | grep -q "₫"; then
-              echo "Deployed ${GITHUB_SHA::7} to https://$host"; exit 0
+            current_image=$(az containerapp show -g "$RG" -n "$APP" --query properties.template.containers[0].image -o tsv)
+            if [ "$current_image" = "$IMAGE" ] && curl -fsS "https://$host/healthz" | grep -q ok; then
+              if [ -n "$PUBLIC_ORIGIN" ]; then
+                ORIGIN="${PUBLIC_ORIGIN%/}"
+                if curl -fsS "$ORIGIN/healthz" | grep -q ok \
+                    && curl -fsS "$ORIGIN/san-pham/" | grep -q "₫" \
+                    && [ "$(curl -sS -o /dev/null -w "%{http_code}" "$ORIGIN/admin/")" -eq 404 ] \
+                    && [ "$(curl -sS -o /dev/null -w "%{http_code}" "https://$host/")" -eq 404 ] \
+                    && home_html=$(curl -fsS "$ORIGIN/") \
+                    && ! printf '%s' "$home_html" | grep -qE "${GITHUB_SHA::7}|Đồ án"; then
+                  echo "Deployed ${GITHUB_SHA::7} to $ORIGIN"; exit 0
+                fi
+              else
+                if curl -fsS "https://$host/san-pham/" | grep -q "₫" \
+                    && [ "$(curl -sS -o /dev/null -w "%{http_code}" "https://$host/admin/")" -eq 404 ]; then
+                  echo "Deployed ${GITHUB_SHA::7} to https://$host"; exit 0
+                fi
+              fi
             fi
             sleep 15
           done

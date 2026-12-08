@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.admin import AdminSite
 from django.contrib.admin.apps import AdminConfig
 from django.urls import path, reverse
@@ -14,9 +15,14 @@ class SecureAdminConfig(AdminConfig):
 
 
 class SecureAdminSite(AdminSite):
-    site_header = "Quản trị Secure Fruit Shop"
+    site_header = "Quản trị Vườn Quả Việt"
     site_title = "Quản trị cửa hàng"
     index_title = "Quản lý cửa hàng"
+
+    def each_context(self, request):
+        context = super().each_context(request)
+        context["site_url"] = None if getattr(settings, "ADMIN_HOSTS", ()) else self.site_url
+        return context
 
     def has_permission(self, request):
         from mfa.services import is_verified

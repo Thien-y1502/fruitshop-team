@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="same-origin">
 
-    <title>{% block title %}Secure Fruit Shop{% endblock %}</title>
+    <title>{% block title %}Vườn Quả Việt{% endblock %}</title>
 
     <link rel="stylesheet" href="{% static 'css/site.css' %}">
 </head>
@@ -15,7 +15,7 @@
     <header class="site-header">
         <div class="header-inner">
             <a href="{% url 'home' %}" class="brand">
-                🍊 Secure Fruit Shop
+                🍊 Vườn Quả Việt
             </a>
 
             <nav class="main-nav" aria-label="Điều hướng chính">
@@ -74,8 +74,10 @@
     </main>
 
     <footer class="site-footer">
-        <p>Secure Fruit Shop - Đồ án An toàn ứng dụng Web và CSDL</p>
-        <p class="version-info">Phiên bản: <code>{{ app_version }}</code></p>
+        <div class="footer-inner">
+            <p class="footer-brand">Vườn Quả Việt — Trái cây đặc sản Việt Nam &amp; nhập khẩu tuyển chọn</p>
+            <p class="footer-meta">Cam kết nguồn gốc minh bạch chuẩn VietGAP · Đóng gói bảo quản lạnh · Bảo mật giao dịch HTTPS</p>
+        </div>
     </footer>
 </body>
 </html>

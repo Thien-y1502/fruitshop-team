@@ -1,26 +1,40 @@
-"""Review 20/11 (TV4 items, done by TV5): version footer, safe methods, error pages, messages, HTTPS."""
+"""Review 20/11 (TV4 items, done by TV5): brand footer, safe methods, error pages, messages, HTTPS."""
 import os
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 SAFE_ONLY = ("/", "/healthz")
 
 
-class VersionFooterTests(TestCase):
-    def test_home_shows_deployed_version(self):
+class BrandFooterTests(TestCase):
+    def test_home_hides_commit_hash_and_project_footer(self):
         with mock.patch.dict(os.environ, {"APP_VERSION": "abc1234"}):
             response = self.client.get("/")
-        self.assertContains(response, "abc1234")
-        self.assertContains(response, 'class="version-info"')
+        self.assertContains(response, "Vườn Quả Việt")
+        self.assertNotContains(response, "abc1234")
+        self.assertNotContains(response, "version-info")
+        self.assertNotContains(response, "Phiên bản:")
+        self.assertNotContains(response, "Đồ án An toàn ứng dụng Web và CSDL")
+        self.assertNotContains(response, "Secure Fruit Shop")
 
-    def test_unsafe_version_value_is_not_rendered(self):
+    def test_unsafe_version_env_value_is_never_rendered(self):
         with mock.patch.dict(os.environ, {"APP_VERSION": "<script>x</script>"}):
             response = self.client.get("/")
         self.assertNotContains(response, "<script>x")
-        self.assertContains(response, "<code>dev</code>", html=False)
+        self.assertNotContains(response, "<code>dev</code>", html=False)
+
+    def test_request_limit_error_uses_clean_brand_footer(self):
+        html = render_to_string(
+            "request_limit_error.html",
+            {"error_code": 413, "title": "Quá lớn", "description": "Vượt giới hạn."},
+        )
+        self.assertIn("Vườn Quả Việt", html)
+        self.assertNotIn("Secure Fruit Shop", html)
+        self.assertNotIn("Đồ án", html)
 
 
 class SafeMethodTests(TestCase):

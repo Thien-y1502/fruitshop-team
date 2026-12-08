@@ -70,7 +70,7 @@ class CartVersionTests(CheckoutTestCase):
         before = self.state()
         replay = self.client.post(reverse("checkout:place"), {"checkout_key": data["checkout_key"]})
         self.assertEqual(replay.status_code, 303)
-        self.assertEqual(replay["Location"], reverse("checkout:receipt", args=[order.pk]))
+        self.assertEqual(replay["Location"], reverse("checkout:receipt", args=[order.public_id]))
         self.assertEqual(Order.objects.filter(user=self.owner).count(), 1)
         self.assertEqual(self.state(), before)
 

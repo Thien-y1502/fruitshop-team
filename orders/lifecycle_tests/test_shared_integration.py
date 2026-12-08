@@ -22,9 +22,11 @@ class SharedCommerceTests(LifecycleTestCase):
         self.assertEqual(response.status_code, 303)
         order = Order.objects.get(user=self.owner)
         for name in ("checkout:receipt", "orders:detail"):
-            self.assertEqual(self.client.get(reverse(name, args=[order.pk])).status_code, 200)
+            self.assertEqual(self.client.get(reverse(name, args=[order.public_id])).status_code, 200)
+            self.assertEqual(self.client.get(reverse(name, args=[order.pk])).status_code, 404)
         self.assertEqual(self.client.get(reverse("orders:list")).status_code, 200)
-        self.assertEqual(self.client.post(reverse("orders:cancel", args=[order.pk])).status_code, 303)
+        self.assertEqual(self.client.post(reverse("orders:cancel", args=[order.public_id])).status_code, 303)
+        self.assertEqual(self.client.post(reverse("orders:cancel", args=[order.pk])).status_code, 404)
         self.product.refresh_from_db()
         self.assertEqual(self.product.stock, 200)
 

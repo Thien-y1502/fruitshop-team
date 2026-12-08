@@ -124,7 +124,7 @@ class CheckoutLostResponseTests(TransactionTestCase):
         before = CartItem.objects.values().get(cart=cart)
         response = client.post(url, {"checkout_key": key})
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(response["Location"], reverse("checkout:receipt", args=[order.pk]))
+        self.assertEqual(response["Location"], reverse("checkout:receipt", args=[order.public_id]))
         self.assertEqual(Order.objects.count(), 1)
         self.assertEqual(CartItem.objects.values().get(cart=cart), before)
         self.assertEqual(Product.objects.get(pk=product.pk).stock, 2)

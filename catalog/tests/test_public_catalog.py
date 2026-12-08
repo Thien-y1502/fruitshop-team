@@ -1,9 +1,11 @@
 from decimal import Decimal
+from pathlib import Path
 
+from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 
-from catalog.models import Category, Product
+from catalog.models import AVAILABLE_PRODUCT_IMAGE_SLUGS, Category, Product
 
 
 class PublicCatalogTests(TestCase):
@@ -208,3 +210,36 @@ class PublicCatalogTests(TestCase):
         self.assertContains(
             response, "Sản phẩm hiện đã hết hàng."
         )
+
+    def test_static_image_path_and_local_webp_assets(self):
+        image_dir = Path(settings.BASE_DIR) / "static" / "images" / "products"
+        self.assertEqual(len(AVAILABLE_PRODUCT_IMAGE_SLUGS), 18)
+        for slug in AVAILABLE_PRODUCT_IMAGE_SLUGS:
+            asset = image_dir / f"{slug}.webp"
+            self.assertTrue(asset.is_file(), f"Missing image: {asset}")
+            self.assertLessEqual(asset.stat().st_size, 100 * 1024)
+        fallback = image_dir / "default-fruit.webp"
+        self.assertTrue(fallback.is_file())
+        self.assertLessEqual(fallback.stat().st_size, 100 * 1024)
+
+        self.assertEqual(self.mango.static_image_path, "images/products/xoai.webp")
+        unknown = Product(category=self.domestic, name="Khác", slug="khong-co-anh", price=Decimal("1000.00"))
+        self.assertEqual(unknown.static_image_path, "images/products/default-fruit.webp")
+        traversal = Product(category=self.domestic, name="X", slug="../etc", price=Decimal("1000.00"))
+        self.assertEqual(traversal.static_image_path, "images/products/default-fruit.webp")
+
+    def test_list_renders_product_images_and_stock_badges(self):
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "/static/images/products/xoai.webp")
+        self.assertContains(response, "/static/images/products/kiwi.webp")
+        self.assertContains(response, "Còn hàng")
+        self.assertContains(response, "Hết hàng")
+
+    def test_detail_hides_product_pk_label_and_renders_image(self):
+        url = reverse("catalog:detail", kwargs={"slug": "xoai"})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Vườn Quả Việt")
+        self.assertContains(response, "/static/images/products/xoai.webp")
+        self.assertNotContains(response, "Mã sản phẩm:")
