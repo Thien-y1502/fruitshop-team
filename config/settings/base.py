@@ -1,7 +1,12 @@
 import os
 from pathlib import Path
 
-from .admin_security import admin_url_from_env, trusted_proxy_cidrs_from_env
+from .admin_security import (
+    admin_hosts_from_env,
+    admin_url_from_env,
+    edge_proxy_secret_from_env,
+    trusted_proxy_cidrs_from_env,
+)
 
 from core.security_headers import add_static_security_headers
 
@@ -25,11 +30,13 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "core.middleware.EdgeProxyMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
 
     # TV4 - SR-16
     "core.middleware.SecurityHeadersMiddleware",
+    "core.middleware.SubdomainIsolationMiddleware",
     "core.middleware.RequestLimitsMiddleware",
 
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -71,6 +78,8 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 ADMIN_URL = admin_url_from_env()
+ADMIN_HOSTS = admin_hosts_from_env()
+EDGE_PROXY_SECRET = edge_proxy_secret_from_env()
 TOTP_ENROLLMENT_ENABLED = os.environ.get("TOTP_ENROLLMENT_ENABLED", "0") == "1"
 TRUSTED_PROXY_CIDRS = trusted_proxy_cidrs_from_env()
 SESSION_COOKIE_AGE = 1800

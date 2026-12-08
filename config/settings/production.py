@@ -1,6 +1,5 @@
 # Minimal production settings. TV4 hardens the web part (SR-15 → SR-18); database part lives in database.py (TV5).
 import os
-import re
 
 from urllib.parse import urlsplit
 
@@ -8,7 +7,13 @@ from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403
 from .database import field_encryption_key, mysql_from_env
-from .admin_security import admin_url_from_env, trusted_proxy_cidrs_from_env
+from .admin_security import (
+    admin_hosts_from_env,
+    admin_url_from_env,
+    edge_proxy_secret_from_env,
+    is_valid_hostname,
+    trusted_proxy_cidrs_from_env,
+)
 
 DEBUG = False
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
@@ -25,13 +30,7 @@ ALLOWED_HOSTS = [
 ]
 
 for host in ALLOWED_HOSTS:
-    if (
-        not host
-        or not re.fullmatch(r"[A-Za-z0-9.-]+", host)
-        or host.startswith((".", "-"))
-        or host.endswith((".", "-"))
-        or ".." in host
-    ):
+    if not is_valid_hostname(host):
         raise ImproperlyConfigured(
             "DJANGO_ALLOWED_HOSTS contains an invalid host (SR-17)"
         )
@@ -95,6 +94,14 @@ if not TRUSTED_PROXY_CIDRS:
 DATABASES = {"default": mysql_from_env()}
 FIELD_ENCRYPTION_KEY = field_encryption_key()
 ADMIN_URL = admin_url_from_env(production=True)
+ADMIN_HOSTS = admin_hosts_from_env()
+if ADMIN_HOSTS:
+    allowed_hosts_lower = {host.lower() for host in ALLOWED_HOSTS}
+    if any(host not in allowed_hosts_lower for host in ADMIN_HOSTS):
+        raise ImproperlyConfigured(
+            "Every host in DJANGO_ADMIN_HOSTS must also appear in DJANGO_ALLOWED_HOSTS"
+        )
+EDGE_PROXY_SECRET = edge_proxy_secret_from_env()
 SESSION_COOKIE_NAME = "__Host-sessionid"
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

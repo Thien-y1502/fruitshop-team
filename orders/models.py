@@ -1,4 +1,5 @@
 from decimal import Decimal
+import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -32,6 +33,7 @@ class Order(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders", verbose_name="Người dùng"
     )
+    public_id = models.UUIDField("Mã đơn công khai", default=uuid.uuid4, editable=False, unique=True)
     checkout_key = models.UUIDField("Mã Checkout", editable=False, validators=[validate_checkout_key])
     status = models.CharField("Trạng thái", max_length=10, choices=OrderStatus.choices, default=OrderStatus.PENDING)
     total = models.DecimalField("Tổng tiền", max_digits=12, decimal_places=2, validators=[validate_total])
@@ -71,6 +73,10 @@ class Order(models.Model):
             errors.update(error.error_dict)
         if errors:
             raise ValidationError(errors)
+
+    @property
+    def public_code(self) -> str:
+        return f"ORD-{str(self.public_id).split('-', 1)[0].upper()}"
 
     def __str__(self):
         return f"Đơn hàng #{self.pk}"

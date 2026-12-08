@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST, require_safe
 from . import services
 from .forms import QuantityForm
 from .models import CartItem
-from .validators import parse_object_id
+from .validators import parse_object_id, parse_public_uuid
 
 
 def _object_id(value):
@@ -18,15 +18,22 @@ def _object_id(value):
         raise Http404("Không tìm thấy đối tượng.") from error
 
 
-def _owned_item(request, item_id):
-    return get_object_or_404(CartItem, pk=_object_id(item_id), cart__user_id=request.user.pk)
+def _public_uuid(value):
+    try:
+        return parse_public_uuid(value)
+    except ValidationError as error:
+        raise Http404("Không tìm thấy đối tượng.") from error
 
 
-def _render(request, *, form=None, item_id=None, status=200):
+def _owned_item(request, item_ref):
+    return get_object_or_404(CartItem, public_id=_public_uuid(item_ref), cart__user_id=request.user.pk)
+
+
+def _render(request, *, form=None, item_public_id=None, status=200):
     return TemplateResponse(request, "cart/detail.html", {
         "snapshot": services.get_cart_snapshot(actor=request.user),
         "form": form if form is not None else QuantityForm(initial={"quantity": 1}),
-        "item_id": item_id,
+        "item_public_id": item_public_id,
     }, status=status)
 
 
@@ -60,25 +67,25 @@ def add(request):
 
 @require_POST
 @login_required
-def update(request, item_id):
-    item = _owned_item(request, item_id)
+def update(request, item_ref):
+    item = _owned_item(request, item_ref)
     form = QuantityForm(request.POST)
     if not form.is_valid():
-        return _render(request, form=form, item_id=item.pk, status=400)
+        return _render(request, form=form, item_public_id=item.public_id, status=400)
     try:
         services.set_quantity(actor=request.user, item_id=item.pk, quantity=form.cleaned_data["quantity"])
     except services.CartBusyError as error:
         return _busy_response(error)
     except ValidationError as error:
         form.add_error(None, error)
-        return _render(request, form=form, item_id=item.pk, status=400)
+        return _render(request, form=form, item_public_id=item.public_id, status=400)
     return redirect("cart:detail")
 
 
 @require_POST
 @login_required
-def remove(request, item_id):
-    item = _owned_item(request, item_id)
+def remove(request, item_ref):
+    item = _owned_item(request, item_ref)
     try:
         services.remove_item(actor=request.user, item_id=item.pk)
     except services.CartBusyError as error:

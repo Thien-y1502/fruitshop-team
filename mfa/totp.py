@@ -40,7 +40,7 @@ def matching_step(secret, code, *, timestamp=None, last_step=-1):
     return max(matches) if matches else None
 
 
-def provisioning_uri(secret, username, issuer="Secure Fruit Shop"):
+def provisioning_uri(secret, username, issuer="Vuon Qua Viet"):
     label = quote(f"{issuer}:{username}", safe="")
     query = urlencode({"secret": secret, "issuer": issuer, "algorithm": "SHA1", "digits": 6, "period": 30})
     return f"otpauth://totp/{label}?{query}"

@@ -1,19 +1,33 @@
 {% extends "base.html" %}
+{% load static money %}
 
-{% block title %}Trang chủ | Secure Fruit Shop{% endblock %}
+{% block title %}Trang chủ | Vườn Quả Việt{% endblock %}
 
 {% block content %}
 <section class="hero">
     <p class="hero-label">
-        CỬA HÀNG TRÁI CÂY TRỰC TUYẾN
+        NÔNG SẢN SẠCH &amp; TRÁI CÂY NHẬP KHẨU
     </p>
 
-    <h1>Trái cây tươi cho mỗi ngày</h1>
+    <h1>Trái cây tươi tuyển chọn mỗi ngày cho gia đình Việt</h1>
 
     <p class="hero-description">
-        Khám phá sản phẩm, chọn trái cây yêu thích
-        và quản lý đơn hàng dễ dàng tại Secure Fruit Shop.
+        Khám phá trái cây đặc sản ba miền, trái cây nhập khẩu chính ngạch và giỏ quà tinh tế
+        với quy trình bảo quản lạnh chuẩn mực tại Vườn Quả Việt.
     </p>
+
+    <form method="get"
+          action="{% url 'catalog:list' %}"
+          class="hero-search"
+          role="search">
+        <label for="home-search-q" class="sr-only">Tìm kiếm trái cây</label>
+        <input id="home-search-q"
+               type="search"
+               name="q"
+               maxlength="100"
+               placeholder="Tìm xoài Cát Hòa Lộc, táo Envy, cherry Mỹ...">
+        <button type="submit">Tìm kiếm</button>
+    </form>
 
     <div class="hero-actions">
         <a href="{% url 'catalog:list' %}"
@@ -35,12 +49,81 @@
     </div>
 </section>
 
-<section class="features" aria-label="Khám phá cửa hàng">
+{% if categories %}
+<section class="home-section" aria-label="Danh mục trái cây">
+    <div class="section-header">
+        <h2>Danh mục nổi bật</h2>
+        <a href="{% url 'catalog:list' %}" class="section-more">Tất cả sản phẩm →</a>
+    </div>
+
+    <div class="category-grid">
+        {% for category in categories %}
+            <a href="{% url 'catalog:list' %}?category={{ category.slug|urlencode }}"
+               class="category-card">
+                <strong>{{ category.name }}</strong>
+                <span>{{ category.active_product_count }} sản phẩm đang bán</span>
+            </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if featured_products %}
+<section class="home-section" aria-label="Sản phẩm nổi bật">
+    <div class="section-header">
+        <h2>Sản phẩm nổi bật</h2>
+        <a href="{% url 'catalog:list' %}" class="section-more">Xem thêm →</a>
+    </div>
+
+    <div class="catalog-grid">
+        {% for product in featured_products %}
+            <article class="catalog-card">
+                <a href="{% url 'catalog:detail' slug=product.slug %}" class="product-card-media">
+                    <img src="{% static product.static_image_path %}"
+                         alt="{{ product.name }}"
+                         class="product-card-image"
+                         width="640"
+                         height="480"
+                         loading="lazy">
+                </a>
+
+                <div class="product-card-badges">
+                    <span class="product-badge">{{ product.category.name }}</span>
+                    {% if product.stock <= 5 %}
+                        <span class="stock-badge stock-low">Sắp hết</span>
+                    {% else %}
+                        <span class="stock-badge stock-in">Còn hàng</span>
+                    {% endif %}
+                </div>
+
+                <h3>
+                    <a href="{% url 'catalog:detail' slug=product.slug %}">
+                        {{ product.name }}
+                    </a>
+                </h3>
+
+                <p class="product-card-excerpt">
+                    {{ product.description|truncatechars:95 }}
+                </p>
+
+                <div class="product-card-footer">
+                    <p class="catalog-price">{{ product.price|vnd }}</p>
+                    <a href="{% url 'catalog:detail' slug=product.slug %}" class="product-card-link">
+                        Chi tiết
+                    </a>
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<section class="features" aria-label="Cam kết dịch vụ">
     <article class="feature-card">
-        <h2>Sản phẩm trái cây</h2>
+        <h2>Nguồn gốc minh bạch</h2>
         <p>
-            Xem danh mục, tìm kiếm và lựa chọn
-            sản phẩm phù hợp.
+            Sản phẩm đặc sản Việt Nam đạt chuẩn VietGAP và trái cây nhập khẩu chính ngạch,
+            tuyển chọn theo mùa vụ tươi ngon nhất.
         </p>
         <a class="feature-link"
            href="{% url 'catalog:list' %}">
@@ -49,10 +132,10 @@
     </article>
 
     <article class="feature-card">
-        <h2>Giỏ hàng</h2>
+        <h2>Giỏ hàng &amp; tồn kho thực</h2>
         <p>
-            Quản lý số lượng và kiểm tra
-            tổng tiền trước khi đặt hàng.
+            Kiểm soát số lượng, đối chiếu giá và tồn kho trực tiếp từ hệ thống
+            trước khi xác nhận đặt hàng.
         </p>
         <a class="feature-link"
            href="{% url 'cart:detail' %}">
@@ -61,10 +144,9 @@
     </article>
 
     <article class="feature-card">
-        <h2>Đơn hàng của tôi</h2>
+        <h2>Theo dõi đơn hàng an toàn</h2>
         <p>
-            Theo dõi lịch sử, xem chi tiết
-            và quản lý trạng thái đơn hàng.
+            Quản lý lịch sử mua hàng với mã đơn hàng riêng biệt và trạng thái xử lý rõ ràng.
         </p>
         <a class="feature-link"
            href="{% url 'orders:list' %}">

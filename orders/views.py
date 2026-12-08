@@ -30,9 +30,9 @@ def index(request):
 
 @require_safe
 @login_required
-def detail(request, order_id):
+def detail(request, order_ref):
     try:
-        receipt = services.get_receipt(actor=request.user, order_id=order_id)
+        receipt = services.get_receipt_by_public_id(actor=request.user, public_id=order_ref)
     except DatabaseError:
         return _unavailable(request)
     return TemplateResponse(request, "orders/detail.html", {
@@ -42,9 +42,9 @@ def detail(request, order_id):
 
 @require_POST
 @login_required
-def cancel(request, order_id):
+def cancel(request, order_ref):
     try:
-        result = services.cancel_order(actor=request.user, order_id=order_id, request=request)
+        result = services.cancel_order_by_public_id(actor=request.user, public_id=order_ref, request=request)
     except (services.OrderBusyError, services.OrderConflictError) as error:
         return TemplateResponse(request, "orders/error.html", {"error": error.messages}, status=409)
     except ValidationError as error:
@@ -53,4 +53,4 @@ def cancel(request, order_id):
         # Commit acknowledgement may be lost: never promise that stock/status
         # remained unchanged, and do not perform another DB read on this path.
         return _unavailable(request)
-    return HttpResponse(status=303, headers={"Location": reverse("orders:detail", args=[result.order_id])})
+    return HttpResponse(status=303, headers={"Location": reverse("orders:detail", args=[result.public_id])})

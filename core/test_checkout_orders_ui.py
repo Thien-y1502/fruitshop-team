@@ -97,7 +97,7 @@ class CheckoutOrdersUITests(TestCase):
 
         self.assertEqual(
             response["Location"],
-            reverse("checkout:receipt", args=[order.pk]),
+            reverse("checkout:receipt", args=[order.public_id]),
         )
         self.assertEqual(
             order.total, Decimal("130000.00")
@@ -116,9 +116,16 @@ class CheckoutOrdersUITests(TestCase):
 
         self.assertContains(receipt, "Xoài")
         self.assertContains(receipt, "130.000 ₫")
+        self.assertContains(receipt, order.public_code)
+        self.assertContains(receipt, 'data-order-total="130000.00"')
+        self.assertContains(receipt, "Vườn Quả Việt")
         self.assertNotContains(receipt, key)
         self.assertNotContains(
             receipt, "checkout_key"
+        )
+        self.assertEqual(
+            self.client.get(reverse("checkout:receipt", args=[order.pk])).status_code,
+            404,
         )
 
     def test_replay_same_key_does_not_duplicate(self):
@@ -237,10 +244,10 @@ class CheckoutOrdersUITests(TestCase):
 
         protected_urls = [
             reverse(
-                "checkout:receipt", args=[order.pk]
+                "checkout:receipt", args=[order.public_id]
             ),
             reverse(
-                "orders:detail", args=[order.pk]
+                "orders:detail", args=[order.public_id]
             ),
         ]
 
@@ -250,7 +257,7 @@ class CheckoutOrdersUITests(TestCase):
                 self.assertEqual(response.status_code, 404)
 
         response = other_client.post(
-            reverse("orders:cancel", args=[order.pk])
+            reverse("orders:cancel", args=[order.public_id])
         )
         self.assertEqual(response.status_code, 404)
 
@@ -262,7 +269,7 @@ class CheckoutOrdersUITests(TestCase):
         _, order, _ = self.place_order()
 
         cancel_url = reverse(
-            "orders:cancel", args=[order.pk]
+            "orders:cancel", args=[order.public_id]
         )
 
         first = self.client.post(cancel_url)
@@ -270,6 +277,10 @@ class CheckoutOrdersUITests(TestCase):
 
         self.assertEqual(first.status_code, 303)
         self.assertEqual(second.status_code, 303)
+        self.assertEqual(
+            first["Location"],
+            reverse("orders:detail", args=[order.public_id]),
+        )
 
         order.refresh_from_db()
         self.product.refresh_from_db()
@@ -278,13 +289,22 @@ class CheckoutOrdersUITests(TestCase):
         self.assertEqual(self.product.stock, 10)
 
         detail = self.client.get(
-            reverse("orders:detail", args=[order.pk])
+            reverse("orders:detail", args=[order.public_id])
         )
 
         self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, order.public_code)
+        self.assertContains(detail, "Vườn Quả Việt")
         self.assertNotContains(
             detail, 'class="order-cancel-button"'
         )
+
+        order_list = self.client.get(reverse("orders:list"))
+        self.assertEqual(order_list.status_code, 200)
+        self.assertContains(order_list, order.public_code)
+        self.assertContains(order_list, str(order.public_id))
+        self.assertContains(order_list, "Vườn Quả Việt")
+        self.assertNotContains(order_list, str(order.checkout_key))
 
     def test_receipt_keeps_original_price_and_name(self):
         self.add_to_cart()
@@ -298,7 +318,7 @@ class CheckoutOrdersUITests(TestCase):
 
         response = self.client.get(
             reverse(
-                "checkout:receipt", args=[order.pk]
+                "checkout:receipt", args=[order.public_id]
             )
         )
 

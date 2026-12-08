@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -23,6 +24,7 @@ from catalog.validators import MAX_STOCK
 
 from . import events
 from .models import Order, OrderItem
+from .validators import parse_public_order_id
 
 
 class OrderBusyError(ValidationError):
@@ -36,6 +38,7 @@ class OrderConflictError(ValidationError):
 @dataclass(frozen=True, slots=True)
 class TransitionResult:
     order_id: int
+    public_id: UUID
     status: str
     changed: bool
 
@@ -43,10 +46,15 @@ class TransitionResult:
 @dataclass(frozen=True, slots=True)
 class OrderSummary:
     order_id: int
+    public_id: UUID
     status: str
     status_label: str
     created_at: datetime
     total: Decimal
+
+    @property
+    def public_code(self) -> str:
+        return f"ORD-{str(self.public_id).split('-', 1)[0].upper()}"
 
 
 def _active_actor(actor):
@@ -67,6 +75,13 @@ def _staff_permission(actor):
 def _customer_id(value):
     try:
         return parse_object_id(value)
+    except ValidationError as error:
+        raise Http404("Không tìm thấy đơn hàng.") from error
+
+
+def _public_order_id(value):
+    try:
+        return parse_public_order_id(value)
     except ValidationError as error:
         raise Http404("Không tìm thấy đơn hàng.") from error
 
@@ -120,7 +135,7 @@ def list_orders(*, actor, page=1):
     number = _customer_id(page)
     # Explicit projection prevents checkout keys from leaking into presentation.
     orders = Order.objects.filter(user_id=user.pk).order_by("-created_at", "-id").values(
-        "id", "status", "created_at", "total",
+        "id", "public_id", "status", "created_at", "total",
     )
     try:
         result = Paginator(orders, 20).page(number)
@@ -128,7 +143,7 @@ def list_orders(*, actor, page=1):
         raise Http404("Không tìm thấy trang đơn hàng.") from error
     labels = dict(Order.Status.choices)
     result.object_list = [OrderSummary(
-        row["id"], row["status"], labels[row["status"]], row["created_at"], row["total"],
+        row["id"], row["public_id"], row["status"], labels[row["status"]], row["created_at"], row["total"],
     ) for row in result.object_list]
     return result
 
@@ -148,12 +163,12 @@ def transition_order(*, order_id, actor, target_status, request=None):
         order = _lock_order(selected_id, owner_id)
         _staff_permission(current_actor)
         if order.status == target_status:
-            return TransitionResult(order.pk, order.status, False)
+            return TransitionResult(order.pk, order.public_id, order.status, False)
         if order.status != sources[target_status]:
             raise ValidationError("Không thể chuyển đơn hàng theo quy trình này.")
         _change_status(order, target_status)
         events.record_order_transition(actor=current_actor, order=order, **events.request_kwargs(request))
-    return TransitionResult(order.pk, order.status, True)
+    return TransitionResult(order.pk, order.public_id, order.status, True)
 
 
 def _line_set(order_id):
@@ -174,12 +189,7 @@ def _refund(quantities):
             raise OrderConflictError("Tồn kho đã thay đổi, chưa thể xác nhận kết quả hủy.")
 
 
-def cancel_order(*, order_id, actor, request=None):
-    user = _active_actor(actor)
-    selected_id = _customer_id(order_id)
-    owner_id = Order.objects.filter(pk=selected_id, user_id=user.pk).values_list("user_id", flat=True).first()
-    if owner_id is None:
-        raise Http404("Không tìm thấy đơn hàng.")
+def _cancel_owned_order(*, user, selected_id, owner_id, request=None):
     with _lifecycle_transaction():
         current_actor = _lock_users(user.pk, owner_id)
         initial = Order.objects.filter(pk=selected_id).first()
@@ -189,7 +199,7 @@ def cancel_order(*, order_id, actor, request=None):
             order = _lock_order(selected_id, owner_id)
             if order.status != Order.Status.CANCELLED:
                 raise OrderConflictError("Trạng thái đơn hàng đã thay đổi.")
-            return TransitionResult(order.pk, order.status, False)
+            return TransitionResult(order.pk, order.public_id, order.status, False)
         if initial.status not in {Order.Status.PENDING, Order.Status.CONFIRMED}:
             raise ValidationError("Chỉ có thể hủy đơn đang chờ hoặc đã xác nhận.")
         before = _line_set(selected_id)
@@ -215,4 +225,23 @@ def cancel_order(*, order_id, actor, request=None):
         _refund(quantities)
         _change_status(order, Order.Status.CANCELLED)
         events.record_order_transition(actor=current_actor, order=order, **events.request_kwargs(request))
-    return TransitionResult(order.pk, order.status, True)
+    return TransitionResult(order.pk, order.public_id, order.status, True)
+
+
+def cancel_order(*, order_id, actor, request=None):
+    user = _active_actor(actor)
+    selected_id = _customer_id(order_id)
+    owner_id = Order.objects.filter(pk=selected_id, user_id=user.pk).values_list("user_id", flat=True).first()
+    if owner_id is None:
+        raise Http404("Không tìm thấy đơn hàng.")
+    return _cancel_owned_order(user=user, selected_id=selected_id, owner_id=owner_id, request=request)
+
+
+def cancel_order_by_public_id(*, public_id, actor, request=None):
+    user = _active_actor(actor)
+    selected_public_id = _public_order_id(public_id)
+    row = Order.objects.filter(public_id=selected_public_id, user_id=user.pk).values_list("pk", "user_id").first()
+    if row is None:
+        raise Http404("Không tìm thấy đơn hàng.")
+    selected_id, owner_id = row
+    return _cancel_owned_order(user=user, selected_id=selected_id, owner_id=owner_id, request=request)

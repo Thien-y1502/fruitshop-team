@@ -114,11 +114,16 @@ class OrderItemInline(admin.TabularInline):
 
 
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ("id", "user", "status", "total_vnd", "created_at")
+    list_display = ("id", "public_code_display", "user", "status", "total_vnd", "created_at")
     list_filter = ("status",)
+    search_fields = ("public_id", "user__username")
     list_select_related = ("user",)
     list_per_page = 50
     actions = ("confirm_orders", "ship_orders", "complete_orders")
+
+    @admin.display(description="Mã đơn")
+    def public_code_display(self, obj):
+        return getattr(obj, "public_code", f"#{obj.pk}")
 
     @admin.display(description="Tổng tiền", ordering="total")
     def total_vnd(self, obj):

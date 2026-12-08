@@ -1,11 +1,10 @@
 {% extends "base.html" %}
-{% load money %}
+{% load static money %}
 
-{% block title %}{{ product.name }} | Secure Fruit Shop{% endblock %}
+{% block title %}{{ product.name }} | Vườn Quả Việt{% endblock %}
 
 {% block content %}
 <section class="catalog-detail">
-
     <p>
         <a href="{% url 'catalog:list' %}"
            class="catalog-back">
@@ -13,76 +12,85 @@
         </a>
     </p>
 
-    {% if product.stock > 0 %}
-        {% if request.user.is_authenticated %}
-            <form method="post"
-                action="{% url 'cart:add' %}"
-                class="catalog-add-form">
-
-                {% csrf_token %}
-
-                <input type="hidden"
-                    name="product_id"
-                    value="{{ product.pk }}">
-
-                <label for="product-quantity">Số lượng</label>
-
-                <input id="product-quantity"
-                    type="number"
-                    name="quantity"
-                    value="1"
-                    min="1"
-                    max="100"
-                    step="1"
-                    required>
-
-                <button type="submit">
-                    Thêm vào giỏ hàng
-                </button>
-            </form>
-        {% else %}
-            <p>
-                <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">
-                    Đăng nhập để thêm vào giỏ hàng
-                </a>
-            </p>
-        {% endif %}
-    {% endif %}
-
-    <p>Mã sản phẩm: {{ product.pk }}</p>
-
-
     <article class="catalog-detail-card">
-        <h1>{{ product.name }}</h1>
+        <div class="product-detail-layout">
+            <div class="product-detail-media">
+                <img src="{% static product.static_image_path %}"
+                     alt="{{ product.name }}"
+                     class="product-detail-image"
+                     width="640"
+                     height="480">
+            </div>
 
-        <p class="catalog-detail-category">
-            Danh mục: {{ product.category.name }}
-        </p>
+            <div class="product-detail-info">
+                <p class="catalog-detail-category">
+                    <span class="product-badge">{{ product.category.name }}</span>
+                </p>
 
-        <h2>Mô tả sản phẩm</h2>
+                <h1>{{ product.name }}</h1>
 
-        {% if product.description %}
-            <p class="catalog-detail-description">
-                {{ product.description }}
-            </p>
-        {% else %}
-            <p>Chưa có mô tả sản phẩm.</p>
-        {% endif %}
+                <p class="catalog-detail-price">
+                    {{ product.price|vnd }}
+                </p>
 
-        <p class="catalog-detail-price">
-            {{ product.price|vnd }}
-        </p>
+                {% if product.stock > 0 %}
+                    <p class="catalog-detail-stock stock-in">
+                        Còn hàng: {{ product.stock }} sản phẩm
+                    </p>
 
-        {% if product.stock > 0 %}
-            <p class="catalog-detail-stock">
-                Còn hàng: {{ product.stock }} sản phẩm
-            </p>
-        {% else %}
-            <p class="catalog-detail-stock">
-                Sản phẩm hiện đã hết hàng.
-            </p>
-        {% endif %}
+                    {% if request.user.is_authenticated %}
+                        <form method="post"
+                              action="{% url 'cart:add' %}"
+                              class="catalog-add-form">
 
+                            {% csrf_token %}
+
+                            <input type="hidden"
+                                   name="product_id"
+                                   value="{{ product.pk }}">
+
+                            <label for="product-quantity">Số lượng</label>
+
+                            <input id="product-quantity"
+                                   type="number"
+                                   name="quantity"
+                                   value="1"
+                                   min="1"
+                                   max="100"
+                                   step="1"
+                                   required>
+
+                            <button type="submit">
+                                Thêm vào giỏ hàng
+                            </button>
+                        </form>
+                    {% else %}
+                        <p class="product-login-prompt">
+                            <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}"
+                               class="primary-button">
+                                Đăng nhập để thêm vào giỏ hàng
+                            </a>
+                        </p>
+                    {% endif %}
+                {% else %}
+                    <p class="catalog-detail-stock stock-out">
+                        Sản phẩm hiện đã hết hàng.
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="product-detail-description-box">
+            <h2>Thông tin nguồn gốc, quy cách &amp; bảo quản</h2>
+
+            {% if product.description %}
+                <p class="catalog-detail-description">
+                    {{ product.description }}
+                </p>
+            {% else %}
+                <p>Chưa có mô tả sản phẩm.</p>
+            {% endif %}
+        </div>
     </article>
 </section>
 {% endblock %}

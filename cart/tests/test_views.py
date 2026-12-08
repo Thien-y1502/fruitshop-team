@@ -2,6 +2,7 @@
 from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
+from uuid import uuid4
 
 from django.db import OperationalError
 from django.test import Client
@@ -20,8 +21,8 @@ class CartHTTPTests(CartTestCase):
         self.client.force_login(self.owner)
         self.detail_url = reverse("cart:detail")
         self.add_url = reverse("cart:add")
-        self.update_url = reverse("cart:update", args=[self.item.pk])
-        self.remove_url = reverse("cart:remove", args=[self.item.pk])
+        self.update_url = reverse("cart:update", args=[self.item.public_id])
+        self.remove_url = reverse("cart:remove", args=[self.item.public_id])
 
     def values(self):
         return (Cart.objects.values().get(pk=self.cart.pk), CartItem.objects.values().get(pk=self.item.pk))
@@ -141,6 +142,7 @@ class CartHTTPTests(CartTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["snapshot"].cart_id, self.cart.pk)
         self.assertEqual(response.context["snapshot"].items[0].item_id, self.item.pk)
+        self.assertEqual(response.context["snapshot"].items[0].public_id, self.item.public_id)
 
     def test_no_public_cart_id_endpoint(self):
         with self.assertRaises(NoReverseMatch):
@@ -151,11 +153,23 @@ class CartHTTPTests(CartTestCase):
 
     def test_bad_or_missing_ids_return_404(self):
         before = self.values()
+        sample = uuid4()
         for value in ("0", "-1", "01", "abc", "1.0", "9223372036854775808", "9" * 100, "' OR '1'='1", "999999"):
             with self.subTest(value=value):
                 self.assertEqual(self.client.post(self.add_url, {"product_id": value, "quantity": "1"}).status_code, 404)
                 self.assertEqual(self.client.post(reverse("cart:update", args=[value]), {"quantity": "1"}).status_code, 404)
                 self.assertEqual(self.client.post(reverse("cart:remove", args=[value])).status_code, 404)
+        for bad_uuid in (
+            str(self.item.pk),
+            str(sample).upper(),
+            sample.hex,
+            "00000000-0000-1000-8000-000000000000",
+            "00000000-0000-0000-0000-000000000000",
+            str(uuid4()),
+        ):
+            with self.subTest(bad_uuid=bad_uuid):
+                self.assertEqual(self.client.post(reverse("cart:update", args=[bad_uuid]), {"quantity": "1"}).status_code, 404)
+                self.assertEqual(self.client.post(reverse("cart:remove", args=[bad_uuid])).status_code, 404)
         self.assertEqual(self.client.post(self.add_url, {"quantity": "1"}).status_code, 404)
         self.assertEqual(self.values(), before)
 

@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -57,6 +58,28 @@ class ProductQuerySet(models.QuerySet):
     def active(self):
         """Public catalog selection; the unfiltered manager also serves carts."""
         return self.filter(is_active=True)
+
+
+AVAILABLE_PRODUCT_IMAGE_SLUGS = frozenset({
+    "xoai",
+    "sau-rieng-ri6",
+    "thanh-long",
+    "chuoi",
+    "buoi-da-xanh",
+    "vai-thieu-luc-ngan",
+    "tao",
+    "nho",
+    "kiwi",
+    "cherry-do-my",
+    "le-sua-han-quoc",
+    "cam-navel-uc",
+    "dau-tay-da-lat",
+    "bo-034-lam-dong",
+    "oi-ruby-huu-co",
+    "dua-luoi-ichiba",
+    "hop-qua-nhap-khau",
+    "combo-gia-dinh-5-ngay",
+})
 
 
 class Product(models.Model):
@@ -133,6 +156,13 @@ class Product(models.Model):
             errors.update(error.error_dict)
         if errors:
             raise ValidationError(errors)
+
+    @property
+    def static_image_path(self) -> str:
+        slug = self.slug or ""
+        if re.fullmatch(r"[a-z0-9-]+", slug) and slug in AVAILABLE_PRODUCT_IMAGE_SLUGS:
+            return f"images/products/{slug}.webp"
+        return "images/products/default-fruit.webp"
 
     def __str__(self):
         return self.name

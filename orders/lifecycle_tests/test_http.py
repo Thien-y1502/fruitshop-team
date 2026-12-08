@@ -1,4 +1,5 @@
 from unittest import mock
+from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.db import OperationalError
@@ -13,8 +14,8 @@ class OrdersHTTPTests(LifecycleTestCase):
     def setUp(self):
         self.order = self.placed()
         self.client.force_login(self.owner)
-        self.detail = reverse("orders:detail", args=[self.order.pk])
-        self.cancel_url = reverse("orders:cancel", args=[self.order.pk])
+        self.detail = reverse("orders:detail", args=[self.order.public_id])
+        self.cancel_url = reverse("orders:cancel", args=[self.order.public_id])
 
     def test_list_detail_head_are_read_only(self):
         before = self.state()
@@ -86,7 +87,12 @@ class OrdersHTTPTests(LifecycleTestCase):
 
     def test_bad_ids_are_404(self):
         before = self.state()
-        for value in ("0", "-1", "x", "1.0", "01", "９", "9" * 100, str(2**63), "1'OR'1=1"):
+        sample = uuid4()
+        for value in (
+            "0", "-1", "x", "1.0", "01", "９", "9" * 100, str(2**63), "1'OR'1=1",
+            str(self.order.pk), str(sample).upper(), sample.hex,
+            "00000000-0000-1000-8000-000000000000", "00000000-0000-0000-0000-000000000000",
+        ):
             with self.subTest(value=value):
                 self.assertEqual(self.client.get(reverse("orders:detail", args=[value])).status_code, 404)
                 self.assertEqual(self.client.post(reverse("orders:cancel", args=[value])).status_code, 404)
@@ -103,12 +109,11 @@ class OrdersHTTPTests(LifecycleTestCase):
 
     def test_snapshot_is_escaped_and_receipt_remains_available(self):
         from catalog.models import Product
-        from uuid import uuid4
         Product.objects.filter(pk=self.second_product.pk).update(name="<script>alert(1)</script>")
         self.make_cart(lines=[(self.second_product, 1)])
-        order_id = services.checkout(actor=self.owner, checkout_key=uuid4()).order_id
+        public_id = services.checkout(actor=self.owner, checkout_key=uuid4()).public_id
         for name in ("orders:detail", "checkout:receipt"):
-            response = self.client.get(reverse(name, args=[order_id]))
+            response = self.client.get(reverse(name, args=[public_id]))
             self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
             self.assertNotContains(response, "<script>")
 
@@ -124,32 +129,32 @@ class OrdersHTTPTests(LifecycleTestCase):
                                 (services.OrderConflictError("changed"), 409),
                                 (OperationalError("password=do-not-expose"), 503)):
             before = self.state()
-            with self.subTest(expected=expected), mock.patch("orders.services.cancel_order", side_effect=error):
+            with self.subTest(expected=expected), mock.patch("orders.services.cancel_order_by_public_id", side_effect=error):
                 response = self.client.post(self.cancel_url)
             self.assertEqual(response.status_code, expected)
             self.assertNotContains(response, "do-not-expose", status_code=expected)
             self.assertEqual(self.state(), before)
 
     def test_lost_response_after_commit_retries_without_duplicate_refund(self):
-        real = services.cancel_order
+        real = services.cancel_order_by_public_id
         def lost(**kwargs):
             real(**kwargs)
             raise OperationalError("lost commit acknowledgement")
-        with mock.patch("orders.services.cancel_order", side_effect=lost):
+        with mock.patch("orders.services.cancel_order_by_public_id", side_effect=lost):
             self.assertEqual(self.client.post(self.cancel_url).status_code, 503)
         before = self.state()
         self.assertEqual(self.client.post(self.cancel_url).status_code, 303)
         self.assertEqual(self.state(), before)
 
     def test_no_staff_endpoint_or_order_edit_and_no_default_admin(self):
-        for url in ("/admin/", f"/orders/{self.order.pk}/transition/", f"/orders/{self.order.pk}/edit/",
-                    f"/orders/{self.order.pk}/ship/"):
+        for url in ("/admin/", f"/orders/{self.order.public_id}/transition/", f"/orders/{self.order.public_id}/edit/",
+                    f"/orders/{self.order.public_id}/ship/"):
             self.assertEqual(self.client.post(url).status_code, 404)
         self.assertEqual(resolve("/checkout/").view_name, "checkout:review")
         self.assertEqual(resolve("/cart/").view_name, "cart:detail")
 
     def test_reads_with_database_failure_return_generic_503(self):
-        for name, url in (("list_orders", reverse("orders:list")), ("get_receipt", self.detail)):
+        for name, url in (("list_orders", reverse("orders:list")), ("get_receipt_by_public_id", self.detail)):
             with self.subTest(name=name), mock.patch("orders.services." + name, side_effect=OperationalError("secret-driver-detail")):
                 response = self.client.get(url)
             self.assertEqual(response.status_code, 503)

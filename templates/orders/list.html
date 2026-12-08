@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load money %}
 
-{% block title %}Lịch sử đơn hàng | Secure Fruit Shop{% endblock %}
+{% block title %}Lịch sử đơn hàng | Vườn Quả Việt{% endblock %}
 
 {% block content %}
 <section class="orders-page">
@@ -22,7 +22,7 @@
                 <article class="orders-card">
 
                     <div class="orders-card-header">
-                        <h2>Đơn hàng #{{ order.order_id }}</h2>
+                        <h2>Đơn hàng {{ order.public_code }}</h2>
 
                         <span class="orders-status">
                             {{ order.status_label }}
@@ -40,7 +40,7 @@
                         Tổng tiền: {{ order.total|vnd }}
                     </p>
 
-                    <a href="{% url 'orders:detail' order_id=order.order_id %}"
+                    <a href="{% url 'orders:detail' order_ref=order.public_id %}"
                        class="orders-detail-link">
                         Xem chi tiết đơn hàng
                     </a>

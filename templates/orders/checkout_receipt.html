@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load money %}
 
-{% block title %}Biên nhận đơn hàng | Secure Fruit Shop{% endblock %}
+{% block title %}Biên nhận đơn hàng | Vườn Quả Việt{% endblock %}
 
 {% block content %}
 <section class="receipt-page">
@@ -15,7 +15,7 @@
         <div class="receipt-meta">
             <p>
                 <strong>Mã đơn hàng:</strong>
-                #{{ receipt.order_id }}
+                {{ receipt.public_code }}
             </p>
 
             <p>

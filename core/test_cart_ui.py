@@ -70,6 +70,9 @@ class CartUITests(TestCase):
 
         page = self.client.get(reverse("cart:detail"))
         self.assertContains(page, "130.000 ₫")
+        self.assertContains(page, "Vườn Quả Việt")
+        self.assertContains(page, str(item.public_id))
+        self.assertNotContains(page, "cart-quick-add")
 
     def test_update_quantity(self):
         self.add_product(2)
@@ -78,8 +81,16 @@ class CartUITests(TestCase):
             cart__user=self.user,
         )
 
+        self.assertEqual(
+            self.client.post(
+                reverse("cart:update", args=[item.pk]),
+                {"quantity": 3},
+            ).status_code,
+            404,
+        )
+
         response = self.client.post(
-            reverse("cart:update", args=[item.pk]),
+            reverse("cart:update", args=[item.public_id]),
             {"quantity": 3},
         )
 
@@ -99,7 +110,7 @@ class CartUITests(TestCase):
         )
 
         response = self.client.post(
-            reverse("cart:remove", args=[item.pk]),
+            reverse("cart:remove", args=[item.public_id]),
         )
 
         self.assertEqual(response.status_code, 302)
@@ -119,8 +130,8 @@ class CartUITests(TestCase):
 
         urls = [
             reverse("cart:add"),
-            reverse("cart:update", args=[item.pk]),
-            reverse("cart:remove", args=[item.pk]),
+            reverse("cart:update", args=[item.public_id]),
+            reverse("cart:remove", args=[item.public_id]),
         ]
 
         for url in urls:
@@ -154,12 +165,12 @@ class CartUITests(TestCase):
         other_client.force_login(self.other_user)
 
         response_update = other_client.post(
-            reverse("cart:update", args=[item.pk]),
+            reverse("cart:update", args=[item.public_id]),
             {"quantity": 3},
         )
 
         response_remove = other_client.post(
-            reverse("cart:remove", args=[item.pk]),
+            reverse("cart:remove", args=[item.public_id]),
         )
 
         self.assertEqual(response_update.status_code, 404)

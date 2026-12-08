@@ -1,8 +1,7 @@
-
 {% extends "base.html" %}
-{% load money %}
+{% load static money %}
 
-{% block title %}Sản phẩm | Secure Fruit Shop{% endblock %}
+{% block title %}Sản phẩm | Vườn Quả Việt{% endblock %}
 
 {% block content %}
 <section class="catalog-page">
@@ -41,19 +40,45 @@
     <div class="catalog-grid">
         {% for product in products %}
             <article class="catalog-card">
+                <a href="{% url 'catalog:detail' slug=product.slug %}" class="product-card-media">
+                    <img src="{% static product.static_image_path %}"
+                         alt="{{ product.name }}"
+                         class="product-card-image"
+                         width="640"
+                         height="480"
+                         loading="lazy">
+                </a>
+
+                <div class="product-card-badges">
+                    <span class="product-badge">{{ product.category.name }}</span>
+                    {% if product.stock == 0 %}
+                        <span class="stock-badge stock-out">Hết hàng</span>
+                    {% elif product.stock <= 5 %}
+                        <span class="stock-badge stock-low">Sắp hết</span>
+                    {% else %}
+                        <span class="stock-badge stock-in">Còn hàng</span>
+                    {% endif %}
+                </div>
+
                 <h2>
                     <a href="{% url 'catalog:detail' slug=product.slug %}">
                         {{ product.name }}
                     </a>
                 </h2>
-                <p>{{ product.category.name }}</p>
-                <p>{{ product.description|truncatechars:120 }}</p>
-                <p class="catalog-price">
-                    {{ product.price|vnd }}
-                </p>
+
+                <p class="product-card-excerpt">{{ product.description|truncatechars:120 }}</p>
+
+                <div class="product-card-footer">
+                    <p class="catalog-price">
+                        {{ product.price|vnd }}
+                    </p>
+                    <a href="{% url 'catalog:detail' slug=product.slug %}" class="product-card-link">
+                        Chi tiết
+                    </a>
+                </div>
             </article>
         {% empty %}
-            <p>Không tìm thấy sản phẩm phù hợp.</p>
+            <p class="catalog-empty">Không tìm thấy sản phẩm phù hợp.</p>
         {% endfor %}
     </div>
 </section>

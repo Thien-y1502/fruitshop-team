@@ -496,15 +496,29 @@ class Scanner:
         if self.item_id:
             return
         page = self.request("GET", "/cart/", session=self.login("A"))
-        if any(re.fullmatch(r"/cart/items/[0-9]+/remove/", f["action"]) for f in Forms(page.body).forms):
+        if any(
+            re.fullmatch(
+                r"/cart/items/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/remove/",
+                f["action"],
+            )
+            for f in Forms(page.body).forms
+        ):
             raise Blocked("Fixture A cart is not empty; refusing to modify existing data")
         self.cleanup = "BLOCKED: test cart may require manual cleanup"
         response = self.post("/cart/add/", {"product_id": fixtures["product_id"], "quantity": 1})
         if response.status != 302:
             raise Blocked("Could not add designated fixture product")
         page = self.request("GET", "/cart/", session=self.login("A"))
-        ids = [m.group(1) for f in Forms(page.body).forms
-               if (m := re.fullmatch(r"/cart/items/([0-9]+)/remove/", f["action"]))]
+        ids = [
+            m.group(1)
+            for f in Forms(page.body).forms
+            if (
+                m := re.fullmatch(
+                    r"/cart/items/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/remove/",
+                    f["action"],
+                )
+            )
+        ]
         if len(ids) != 1:
             raise Blocked("Cannot identify sole test cart item for safe cleanup")
         self.item_id = ids[0]
@@ -523,7 +537,10 @@ class Scanner:
         if form.get("cart_version"):
             data["cart_version"] = form["cart_version"]
         response = self.post("/checkout/place/", data)
-        match = re.fullmatch(r"/checkout/receipt/([0-9]+)/", response.header("Location"))
+        match = re.fullmatch(
+            r"/checkout/receipt/([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/",
+            response.header("Location"),
+        )
         if response.status != 303 or not match:
             raise Blocked("Checkout not confirmed; retry/manual reconciliation must use the same key")
         self.order_id = match.group(1)

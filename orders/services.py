@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 import hmac
+from uuid import UUID
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -23,9 +24,9 @@ from catalog.validators import MAX_STOCK
 
 from . import events
 from .models import Order, OrderItem
-from .validators import parse_checkout_key, validate_total, validate_unit_price
+from .validators import parse_checkout_key, parse_public_order_id, validate_total, validate_unit_price
 from .lifecycle import (OrderBusyError, OrderConflictError, TransitionResult,
-                        cancel_order, list_orders, transition_order)
+                        cancel_order, cancel_order_by_public_id, list_orders, transition_order)
 
 
 class CheckoutBusyError(Exception):
@@ -36,6 +37,7 @@ class CheckoutBusyError(Exception):
 class CheckoutResult:
     order_id: int
     created: bool
+    public_id: UUID
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,11 +53,16 @@ class ReceiptLine:
 @dataclass(frozen=True, slots=True)
 class Receipt:
     order_id: int
+    public_id: UUID
     status: str
     status_label: str
     created_at: datetime
     total: Decimal
     items: tuple[ReceiptLine, ...]
+
+    @property
+    def public_code(self) -> str:
+        return f"ORD-{str(self.public_id).split('-', 1)[0].upper()}"
 
 
 def _authenticated(actor):
@@ -183,7 +190,7 @@ def checkout(*, actor, checkout_key, request=None, cart_version="", require_cart
         user = _active_user(actor, lock=True)
         existing = Order.objects.filter(user_id=user.pk, checkout_key=key).first()
         if existing is not None:
-            return CheckoutResult(existing.pk, False)
+            return CheckoutResult(existing.pk, False, existing.public_id)
         cart = _lock_cart(user)
         items, products = _lock_cart_lines(cart)
         lines = _prepare_lines(items, products)
@@ -208,7 +215,18 @@ def checkout(*, actor, checkout_key, request=None, cart_version="", require_cart
         _deduct_stock(lines)
         _clear_cart(cart, items)
         events.record_order_placed(actor=user, order=order, **events.request_kwargs(request))
-    return CheckoutResult(order.pk, True)
+    return CheckoutResult(order.pk, True, order.public_id)
+
+
+def _build_receipt(order):
+    lines = tuple(ReceiptLine(
+        product_id=line.product_id, product_name=line.product_name, product_slug=line.product_slug,
+        unit_price=line.unit_price, quantity=line.quantity, line_total=line.line_total,
+    ) for line in order.items.all())
+    return Receipt(
+        order.pk, order.public_id, order.status, order.get_status_display(),
+        order.created_at, order.total, lines,
+    )
 
 
 def get_receipt(*, actor, order_id):
@@ -221,8 +239,17 @@ def get_receipt(*, actor, order_id):
     order = Order.objects.filter(pk=selected_id, user_id=user.pk).prefetch_related("items").first()
     if order is None:
         raise Http404("Không tìm thấy đơn hàng.")
-    lines = tuple(ReceiptLine(
-        product_id=line.product_id, product_name=line.product_name, product_slug=line.product_slug,
-        unit_price=line.unit_price, quantity=line.quantity, line_total=line.line_total,
-    ) for line in order.items.all())
-    return Receipt(order.pk, order.status, order.get_status_display(), order.created_at, order.total, lines)
+    return _build_receipt(order)
+
+
+def get_receipt_by_public_id(*, actor, public_id):
+    _authenticated(actor)
+    try:
+        selected_id = parse_public_order_id(public_id)
+    except ValidationError as error:
+        raise Http404("Không tìm thấy đơn hàng.") from error
+    user = _active_user(actor)
+    order = Order.objects.filter(public_id=selected_id, user_id=user.pk).prefetch_related("items").first()
+    if order is None:
+        raise Http404("Không tìm thấy đơn hàng.")
+    return _build_receipt(order)
