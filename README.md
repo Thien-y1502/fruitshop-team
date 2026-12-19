@@ -154,3 +154,11 @@ docker run --env-file deploy/staging.env.example -p 8080:8080 fruitshop   # giá
 - Quy trình đóng góp: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 > **Lưu ý:** đây là đồ án học tập. `SECRET_KEY` và `FIELD_ENCRYPTION_KEY` trong `config/settings/dev.py` được công khai có chủ đích để chạy local; tuyệt đối không dùng lại cho môi trường thật.
+
+---
+
+## 8. Lời cảm ơn / Acknowledgements
+
+**Tiếng Việt:** Nhóm xin chân thành cảm ơn Google Antigravity cùng các mô hình Gemini 4 Argon và Gemini 4 Carbon đã được cấp quyền sử dụng miễn phí trong quá trình thực hiện đồ án. Antigravity đã hỗ trợ nhóm kiểm thử lại độ chính xác của mã nguồn và gợi ý cách tổ chức mã nguồn gọn gàng, rõ ràng hơn. Đây là kỹ năng *Clean Code* mà sinh viên chúng tôi cần rèn luyện để chuẩn bị cho công việc sau này.
+
+**English:** This work was supported in part by complimentary access to Google Antigravity, Gemini 4 Argon, and Gemini 4 Carbon. Antigravity helped our team re-verify the correctness of the source code and gave guidance on organizing the codebase more cleanly — a *Clean Code* skill that we, as students, need to learn for our future careers.
