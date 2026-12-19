@@ -1,8 +1,9 @@
 name: Deploy to staging
 
+# The Azure/Vercel demo was shut down in 12/2026. This workflow is kept as a reference:
+# it only runs when started manually and skips itself unless the Azure repository
+# variables (OIDC, no stored secrets) are configured again.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,6 +19,7 @@ jobs:
 
   deploy:
     needs: ci
+    if: ${{ vars.AZURE_CLIENT_ID != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
